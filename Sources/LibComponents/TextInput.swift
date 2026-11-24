@@ -1,5 +1,6 @@
 public import LibStyle
 public import LibTerminal
+public import LibTUI
 
 /// A single-line text field with a cursor and the usual editing keys:
 ///
@@ -92,9 +93,14 @@ public struct TextInput: Hashable, Sendable {
         return true
     }
 
-    /// The prompt and text. `width` is the columns for the text, not counting the prompt; nil shows
-    /// all of it.
-    public func view(width: Int? = nil) -> String {
+    /// The prompt and text, on one line. When the text is wider than the view is offered, it scrolls
+    /// to keep the cursor in sight; give the field a width with `.frame(width:)`.
+    public func view() -> some View {
+        WidthReader { width in line(width: width) }
+    }
+
+    private func line(width: Int?) -> String {
+        let width = width.map { max(0, $0 - ANSI.displayWidth(prompt)) }
         let field = characters.isEmpty && !placeholder.isEmpty ? placeholderView(width: width) : textView(width: width)
         return (prompt.isEmpty ? "" : promptStyle(prompt)) + field
     }

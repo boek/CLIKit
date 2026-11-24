@@ -10,16 +10,18 @@ private struct Launched: MainProgram {
         var description: String { "setup failed" }
     }
 
-    let text: String
+    @Argument var words: [String] = []
+    @Flag var done = false
+    @Flag var bad = false
+    @Flag var fail = false
+    @Flag var interrupt = false
 
-    init(invocation: Invocation, terminal: Terminal) async throws {
-        switch invocation.arguments.first {
-        case "--help": throw Exit(0, message: "usage")
-        case "--bad": throw Exit.usage("bad option")
-        case "--fail": throw Failure()
-        case "--interrupt": text = "interrupt"
-        default: text = invocation.arguments.joined(separator: " ")
-        }
+    var text: String { interrupt ? "interrupt" : words.joined(separator: " ") }
+
+    func prepare(terminal: Terminal) async throws {
+        if done { throw Exit(0, message: "nothing to do") }
+        if bad { throw Exit.usage("bad option") }
+        if fail { throw Failure() }
     }
 
     func initialize() -> (String, Command<Never>?) {
@@ -42,9 +44,7 @@ private func launch(_ arguments: [String]) async -> (status: Int32, stdout: Stri
         stdout: fake.terminal.stdout,
         stderr: .init(isTTY: false) { data in errors.withLock { $0.append(data) } }
     )
-    let invocation = Invocation(executable: "test", arguments: arguments, environment: [:],
-                                workingDirectory: "/", terminal: terminal.capabilities)
-    let status = await Launched.launch(invocation, terminal: terminal)
+    let status = await Launched.launch(arguments: arguments, terminal: terminal)
     return (status, fake.text, String(decoding: errors.current, as: UTF8.self))
 }
 
@@ -56,10 +56,25 @@ private func launch(_ arguments: [String]) async -> (status: Int32, stdout: Stri
     #expect(result.stderr.isEmpty)
 }
 
-@Test func exitDuringSetupPrintsItsMessage() async {
+@Test func helpPrintsUsageAndExitsZero() async {
     let help = await launch(["--help"])
     #expect(help.status == 0)
-    #expect(help.stdout == "usage\n")
+    #expect(help.stdout.contains("USAGE:"))
+    #expect(help.stdout.contains("--interrupt"))
+    #expect(help.stderr.isEmpty)
+}
+
+@Test func invalidArgumentsPrintUsageToStderr() async {
+    let result = await launch(["--nope"])
+    #expect(result.status == 64)
+    #expect(result.stdout.isEmpty)
+    #expect(result.stderr.contains("Unknown option '--nope'"))
+}
+
+@Test func exitDuringSetupPrintsItsMessage() async {
+    let done = await launch(["--done"])
+    #expect(done.status == 0)
+    #expect(done.stdout == "nothing to do\n")
 
     let bad = await launch(["--bad"])
     #expect(bad.status == 2)

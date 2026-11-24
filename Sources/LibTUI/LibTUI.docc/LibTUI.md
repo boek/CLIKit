@@ -45,7 +45,8 @@ size; each child chooses its own size within it; the parent places the child.
   when space is short.
 - ``View/frame(width:height:alignment:)`` fixes a size; ``View/frame(minWidth:maxWidth:minHeight:maxHeight:alignment:)``
   sets limits, and `maxWidth: .max` fills whatever is offered.
-- ``GeometryReader`` builds its content from the size it's offered.
+- ``GeometryReader`` builds its content from the size it's offered, and takes all of it.
+- ``WidthReader`` builds its content from the width it's offered, and takes only what the content needs.
 
 A view chooses its own size within the space it's offered, so a short view in a tall window leaves
 the rest empty. To fill the window, use a flexible frame or a ``Spacer``.
@@ -81,6 +82,7 @@ outer style resumes after them. For anything else LibStyle can do, use ``View/st
 - ``ForEach``
 - ``Group``
 - ``GeometryReader``
+- ``WidthReader``
 - ``AnyView``
 
 ### Sizes and positions

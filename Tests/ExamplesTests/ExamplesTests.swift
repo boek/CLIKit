@@ -1,6 +1,5 @@
 @testable import Counter
-import LibCLI
-import LibCLITesting
+import CLIKit
 @testable import Pager
 @testable import Picker
 import Testing
@@ -33,7 +32,7 @@ import Testing
 @Test func pickerFiltersAndPrintsTheChoice() async throws {
     let terminal = TestTerminal()
 
-    let model = try await terminal.run(Picker()) { terminal in
+    let model = try await terminal.run(Picker(items: Picker.defaultItems)) { terminal in
         try await terminal.waitFor(text: "Type to filter")
         terminal.type("ru")
         let filtered = try await terminal.waitFor("only Rust") { !$0.contains("Swift") }
@@ -73,9 +72,23 @@ import Testing
 }
 
 @Test func pagerNeedsAFile() {
-    let invocation = Invocation(executable: "Pager", arguments: [], environment: [:], workingDirectory: "/",
-                                terminal: TestTerminal().terminal.capabilities)
-    #expect(throws: Exit.usage("Usage: Pager <file>")) {
-        _ = try Pager(invocation: invocation, terminal: TestTerminal().terminal)
+    #expect(throws: (any Error).self) { try Pager.parse([]) }
+    #expect(Pager.exitCode(for: Pager.parseError([])) == .validationFailure)
+    #expect(Pager.fullMessage(for: Pager.parseError([])).contains("Missing expected argument '<path>'"))
+}
+
+@Test func pickerTakesItemsFromTheCommandLine() throws {
+    #expect(try Picker.parse(["a", "b"]).items == ["a", "b"])
+    #expect(try Picker.parse([]).items == Picker.defaultItems)
+}
+
+private extension Pager {
+    static func parseError(_ arguments: [String]) -> any Error {
+        do {
+            _ = try parse(arguments)
+            return CancellationError()
+        } catch {
+            return error
+        }
     }
 }

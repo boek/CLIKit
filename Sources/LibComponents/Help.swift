@@ -1,4 +1,5 @@
 public import LibStyle
+public import LibTUI
 
 /// A one-line summary of key bindings, like `↑/k up   ↵ select   q quit`.
 public struct Help: Hashable, Sendable {
@@ -19,9 +20,13 @@ public struct Help: Hashable, Sendable {
 
     public init() {}
 
-    /// The enabled bindings that have help, in order, followed by `pinned`. When `width` is given and
-    /// they don't fit, bindings are dropped from the end of `bindings`; pinned ones always stay.
-    public func view(_ bindings: [KeyBinding], pinned: [KeyBinding] = [], width: Int? = nil) -> String {
+    /// The enabled bindings that have help, in order, followed by `pinned`. When they're wider than
+    /// the view is offered, bindings are dropped from the end of `bindings`; pinned ones always stay.
+    public func view(_ bindings: [KeyBinding], pinned: [KeyBinding] = []) -> some View {
+        WidthReader { width in line(bindings, pinned: pinned, width: width) }
+    }
+
+    private func line(_ bindings: [KeyBinding], pinned: [KeyBinding], width: Int?) -> String {
         var entries = bindings.compactMap(Self.entry)
         let pinnedEntries = pinned.compactMap(Self.entry)
         func line() -> String {

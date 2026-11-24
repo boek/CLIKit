@@ -1,5 +1,4 @@
-import LibCLI
-import LibComponents
+import CLIKit
 
 /// The smallest useful program: a number you change with keys, and a timer that counts on its own.
 ///
@@ -23,10 +22,6 @@ struct Counter: MainProgram {
         static let reset = KeyBinding(.character("r"), help: "r", "reset")
         static let quit = KeyBinding(.character("q"), .ctrl("c"), help: "q", "quit")
     }
-
-    init() {}
-
-    init(invocation: Invocation, terminal: Terminal) {}
 
     var subscriptions: [Subscription<Message>] { [.keys(Message.key)] }
 

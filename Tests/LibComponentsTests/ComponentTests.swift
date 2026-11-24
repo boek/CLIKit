@@ -1,6 +1,7 @@
 import LibComponents
 import LibStyle
 import LibTerminal
+import LibTUI
 import Testing
 
 private let esc = "\u{1B}"
@@ -56,7 +57,7 @@ private func plain(_ text: String) -> String {
         KeyBinding([.enter]),
         KeyBinding(.enter, help: "↵", "play"),
     ]
-    #expect(help.view(bindings) == "↑ up   ↵ play")
+    #expect(help.view(bindings).render() == "↑ up   ↵ play")
 }
 
 @Test func helpDropsBindingsToFitButKeepsPinnedOnes() {
@@ -64,16 +65,16 @@ private func plain(_ text: String) -> String {
     let bindings = ["one", "two", "three"].map { KeyBinding(.character("x"), help: "x", $0) }
     let quit = KeyBinding(.character("q"), help: "q", "quit")
 
-    #expect(help.view(bindings, pinned: [quit]) == "x one   x two   x three   q quit")
-    #expect(help.view(bindings, pinned: [quit], width: 24) == "x one   x two   q quit")
-    #expect(help.view(bindings, pinned: [quit], width: 3) == "q quit", "Pinned bindings stay even when too wide")
+    #expect(help.view(bindings, pinned: [quit]).render() == "x one   x two   x three   q quit")
+    #expect(help.view(bindings, pinned: [quit]).render(width: 24) == "x one   x two   q quit")
+    #expect(help.view(bindings, pinned: [quit]).render(width: 3) == "q q", "Pinned bindings stay, clipped, even when too wide")
 }
 
 @Test func helpStylesKeysAndDescriptions() {
     var help = Help()
     help.keyStyle = Style().bold()
     help.separator = " · "
-    let line = help.view([KeyBinding(.up, help: "↑", "up"), KeyBinding(.down, help: "↓", "down")])
+    let line = help.view([KeyBinding(.up, help: "↑", "up"), KeyBinding(.down, help: "↓", "down")]).render()
     #expect(line == "\(esc)[1m↑\(esc)[0m up · \(esc)[1m↓\(esc)[0m down")
 }
 
@@ -146,30 +147,30 @@ private func plain(_ text: String) -> String {
 
 @Test func textInputDrawsTheCursor() {
     var input = TextInput(text: "abc", prompt: "› ")
-    #expect(input.view() == "› ab" + "c" + "\(esc)[7m \(esc)[0m")
+    #expect(input.view().render() == "› ab" + "c" + "\(esc)[7m \(esc)[0m")
     input.moveCursor(to: 1)
-    #expect(input.view() == "› a\(esc)[7mb\(esc)[0mc")
+    #expect(input.view().render() == "› a\(esc)[7mb\(esc)[0mc")
     input.isFocused = false
-    #expect(input.view() == "› abc")
+    #expect(input.view().render() == "› abc")
 }
 
 @Test func textInputShowsThePlaceholderWhenEmpty() {
     var input = TextInput(placeholder: "Search")
     input.placeholderStyle = Style()
-    #expect(input.view() == "\(esc)[7mS\(esc)[0mearch")
+    #expect(input.view().render() == "\(esc)[7mS\(esc)[0mearch")
     input.isFocused = false
-    #expect(input.view() == "Search")
+    #expect(input.view().render() == "Search")
 }
 
 @Test func textInputScrollsToKeepTheCursorVisible() {
     var input = TextInput(text: "abcdefghij")
-    #expect(plain(input.view(width: 5)) == "ghij ", "The cursor sits past the end")
-    #expect(plain(input.view()) == "abcdefghij ", "No width shows everything")
+    #expect(plain(input.view().render(width: 5)) == "ghij ", "The cursor sits past the end")
+    #expect(plain(input.view().render()) == "abcdefghij ", "No width shows everything")
     input.moveCursor(to: 0)
-    #expect(plain(input.view(width: 5)) == "abcde")
+    #expect(plain(input.view().render(width: 5)) == "abcde")
     input.moveCursor(to: 7)
-    #expect(plain(input.view(width: 5)) == "defgh")
-    #expect(input.view(width: 5).contains("\(esc)[7mh\(esc)[0m"))
+    #expect(plain(input.view().render(width: 5)) == "defgh")
+    #expect(input.view().render(width: 5).contains("\(esc)[7mh\(esc)[0m"))
 }
 
 // MARK: List
@@ -206,8 +207,8 @@ private func plain(_ text: String) -> String {
     #expect(list.visibleRange(height: 0) == 0..<0)
 
     let short = List(["a", "b", "c"])
-    #expect(short.view(height: 10) { item, isSelected in (isSelected ? "> " : "  ") + item } == "> a\n  b\n  c")
-    #expect(short.view(height: 2) { item, index, _ in "\(index)\(item)" } == "0a\n1b")
+    #expect(short.view(height: 10) { item, isSelected in (isSelected ? "> " : "  ") + item }.render() == "> a\n  b\n  c")
+    #expect(short.view(height: 2) { item, index, _ in "\(index)\(item)" }.render() == "0a\n1b")
 }
 
 @Test func listKeysCanBeChanged() {
@@ -222,17 +223,17 @@ private func plain(_ text: String) -> String {
 
 @Test func viewportScrollsThroughContent() {
     var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"))
-    #expect(viewport.view(height: 3) == "1\n2\n3")
+    #expect(viewport.view(height: 3).render() == "1\n2\n3")
     #expect(viewport.isAtTop(height: 3) && !viewport.isAtBottom(height: 3))
 
     #expect(press(&viewport, height: 3, .down))
-    #expect(viewport.view(height: 3) == "2\n3\n4")
+    #expect(viewport.view(height: 3).render() == "2\n3\n4")
     #expect(press(&viewport, height: 3, .pageDown))
     #expect(viewport.firstVisibleLine(height: 3) == 4)
     #expect(press(&viewport, height: 3, .ctrl("d")))
     #expect(viewport.firstVisibleLine(height: 3) == 5)
     #expect(press(&viewport, height: 3, .end))
-    #expect(viewport.view(height: 3) == "8\n9\n10")
+    #expect(viewport.view(height: 3).render() == "8 \n9 \n10")
     #expect(viewport.isAtBottom(height: 3))
     #expect(viewport.scrollFraction(height: 3) == 1)
     #expect(press(&viewport, height: 3, .down))
@@ -243,17 +244,34 @@ private func plain(_ text: String) -> String {
 @Test func viewportFitsTheHeightItsDrawnAt() {
     var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"))
     viewport.scrollToBottom()
-    #expect(viewport.view(height: 3) == "8\n9\n10")
-    #expect(viewport.view(height: 5) == "6\n7\n8\n9\n10", "Growing the window shows more above")
+    #expect(viewport.view(height: 3).render() == "8 \n9 \n10")
+    #expect(viewport.view(height: 5).render() == "6 \n7 \n8 \n9 \n10", "Growing the window shows more above")
     #expect(press(&viewport, height: 5, .up))
     #expect(viewport.firstVisibleLine(height: 5) == 4, "Scrolling starts from what's on screen")
 
     viewport.content = "short"
-    #expect(viewport.view(height: 2) == "short\n", "Shrinking content never scrolls past the end")
+    #expect(viewport.view(height: 2).render() == "short\n     ", "Shrinking content never scrolls past the end")
+}
+
+@Test func componentsTakeTheirWidthFromLayout() {
+    var input = TextInput(text: "abcdefghij", prompt: "> ")
+    input.textStyle = Style()
+    #expect(plain(input.view().frame(width: 7).render()) == "> ghij ", "The prompt counts toward the width")
+
+    let help = Help().view(["one", "two", "three"].map { KeyBinding(.character("x"), help: "x", $0) })
+    let row = HStack(spacing: 1) {
+        Text("[menu]")
+        help
+    }
+    #expect(row.render(width: 20) == "[menu] x one   x two", "Help fits the room its stack leaves it")
+
+    let list = List(["a", "b"])
+    let bordered = list.view(height: 2) { item, isSelected in Text(item).bold(isSelected) }.border(.ascii)
+    #expect(plain(bordered.render()) == "+-+\n|a|\n|b|\n+-+", "Lists take view modifiers")
 }
 
 @Test func viewportPadsAndClips() {
     let viewport = Viewport("a long line\nb")
-    #expect(viewport.view(height: 3, width: 4) == "a lo\nb\n")
+    #expect(viewport.view(height: 3).render(width: 4) == "a lo\nb   \n    ", "Long lines are clipped, not wrapped")
     #expect(viewport.scrollFraction(height: 3) == 1, "Content that fits is all visible")
 }

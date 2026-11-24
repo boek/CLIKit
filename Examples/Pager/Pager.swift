@@ -1,14 +1,21 @@
 import Foundation
-import LibCLI
-import LibComponents
+import CLIKit
 
 /// Read a text file one screen at a time, like `less`.
 ///
 ///     swift run Pager README.md
 @main
 struct Pager: MainProgram {
-    let name: String
-    let content: String
+    @Argument(help: "The file to read.") var path: String
+    /// The file's text, read by `prepare`.
+    var content = ""
+
+    /// Only `path` comes from the command line.
+    private enum CodingKeys: CodingKey {
+        case path
+    }
+
+    var name: String { URL(fileURLWithPath: path).lastPathComponent }
 
     struct Model {
         var viewport: Viewport
@@ -23,16 +30,16 @@ struct Pager: MainProgram {
 
     static let quit = KeyBinding(.character("q"), .escape, .ctrl("c"), help: "q", "quit")
 
+    init() {}
+
     init(name: String, content: String) {
-        self.name = name
+        self.path = name
         self.content = content
     }
 
-    init(invocation: Invocation, terminal: Terminal) throws {
-        guard let path = invocation.arguments.first else { throw Exit.usage("Usage: Pager <file>") }
-        let url = URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: invocation.workingDirectory))
+    mutating func prepare(terminal: Terminal) throws {
         do {
-            self.init(name: url.lastPathComponent, content: try String(contentsOf: url, encoding: .utf8))
+            content = try String(contentsOfFile: path, encoding: .utf8)
         } catch {
             throw Exit(1, message: "Can't read \(path): \(error.localizedDescription)")
         }
@@ -76,10 +83,10 @@ struct Pager: MainProgram {
         VStack(alignment: .leading) {
             (Text(name).bold() + Text("  \(percent)%").faint())
                 .padding(.leading, 1)
-            model.viewport.view(height: geometry.textHeight, width: geometry.textWidth)
+            model.viewport.view(height: geometry.textHeight)
                 .frame(width: geometry.textWidth, height: geometry.textHeight, alignment: .topLeading)
                 .border(.rounded, color: .brightBlack)
-            Self.help.view([keys.down, keys.up, keys.pageDown, keys.top, keys.bottom], pinned: [Self.quit], width: geometry.width - 1)
+            Self.help.view([keys.down, keys.up, keys.pageDown, keys.top, keys.bottom], pinned: [Self.quit])
                 .padding(.leading, 1)
         }
     }
@@ -93,14 +100,12 @@ struct Pager: MainProgram {
 
     /// The pager's geometry, derived from the window: a title line, the bordered text, and help.
     struct Geometry {
-        let width: Int
         let textHeight: Int
         let textWidth: Int
 
         init(_ model: Model) {
-            width = max(1, model.size.columns)
             textHeight = max(1, model.size.rows - 4) // title, two border lines, help
-            textWidth = max(1, width - 2) // the border's sides
+            textWidth = max(1, model.size.columns - 2) // the border's sides
         }
     }
 }

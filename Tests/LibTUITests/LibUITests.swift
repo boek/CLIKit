@@ -185,3 +185,13 @@ private struct Item: Identifiable {
     #expect(lines.count == 32)
     #expect(lines.allSatisfy { $0.count == 120 })
 }
+
+@Test func widthReaderSeesTheOfferedWidthButTakesOnlyWhatItNeeds() {
+    let reader = WidthReader { width in Text(width.map { $0 < 10 ? "narrow" : "wide" } ?? "ideal") }
+    #expect(reader.render() == "ideal")
+    #expect(reader.render(width: 5) == "narro\nw    ")
+    #expect(reader.render(width: 40) == "wide", "It doesn't fill the width like GeometryReader")
+    let stacked = VStack(alignment: .leading) { reader; Text("below") }.render(width: 40, height: 3)
+    #expect(stacked.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.dropFirst() == ["below"],
+            "In a stack, it takes only its content's height")
+}

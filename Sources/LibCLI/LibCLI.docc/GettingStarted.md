@@ -7,12 +7,12 @@ Write, run, and test a small interactive program.
 Add the package to your `Package.swift`, then depend on the libraries your executable uses:
 
 ```swift
-.executableTarget(name: "Counter", dependencies: ["LibCLI", "LibStyle", "LibComponents"]),
-.testTarget(name: "CounterTests", dependencies: ["Counter", "LibCLITesting"]),
+.executableTarget(name: "Counter", dependencies: [.product(name: "CLIKit", package: "CLIKit")]),
+.testTarget(name: "CounterTests", dependencies: ["Counter"]),
 ```
 
-`import LibCLI` is all a program needs for the runtime. It also brings in the terminal types it uses,
-such as ``Key``, `MouseEvent`, and ``Terminal``.
+`import CLIKit` is all a program or its tests need. It brings in this runtime along with views,
+styles, components, the terminal types such as ``Key`` and ``Terminal``, and the testing helpers.
 
 ## Describe the model and its messages
 
@@ -90,16 +90,44 @@ Conforming to ``MainProgram`` makes the type the executable's entry point:
 ```swift
 @main
 struct Counter: MainProgram {
-    init(invocation: Invocation, terminal: Terminal) {}
     var subscriptions: [Subscription<Message>] { [.keys(Message.key)] }
     func initialize() -> (Model, Command<Message>?) { (Model(), nil) }
     // update and view as above
 }
 ```
 
-`MainProgram.main()` builds the program from the command line, runs it on the system terminal, and
-exits with 0, or 130 if interrupted. Throw ``Exit`` from `init(invocation:terminal:)` to print help
-or a usage error instead of starting.
+`MainProgram.main()` parses the command line, runs the program on the system terminal, and exits
+with 0, or 130 if interrupted.
+
+## Take arguments
+
+A ``MainProgram`` is also an ArgumentParser `ParsableArguments`, so it declares its command line
+with `@Argument`, `@Option`, and `@Flag`. `--help` and usage errors are handled before the program
+starts:
+
+```swift
+@main
+struct Pager: MainProgram {
+    @Argument(help: "The file to read.") var path: String
+    @Flag(help: "Show line numbers.") var numbered = false
+
+    /// Not from the command line; read by `prepare`.
+    var content = ""
+    private enum CodingKeys: CodingKey { case path, numbered }
+
+    mutating func prepare(terminal: Terminal) throws {
+        content = try String(contentsOfFile: path, encoding: .utf8)
+    }
+    // initialize, update, and view
+}
+```
+
+``MainProgram/prepare(terminal:)`` runs after parsing and before the program starts, for setup that
+can fail. Throw ``Exit`` from it to stop with a status and message instead of starting. Properties
+that aren't arguments need a default value and must be left out of `CodingKeys`.
+
+In tests, build the program with `try Pager.parse(["notes.txt"])`, or with an initializer that
+sets every argument: an argument's default value is only applied by parsing.
 
 ## Test it
 

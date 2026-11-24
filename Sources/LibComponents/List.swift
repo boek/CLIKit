@@ -1,4 +1,5 @@
 public import LibTerminal
+public import LibTUI
 
 /// A scrolling list with one selected item, moved with arrow, page, and vim-style keys.
 ///
@@ -10,7 +11,7 @@ public import LibTerminal
 ///     if model.albums.handle(key, pageSize: height) { return nil }
 ///     ...
 ///     model.albums.view(height: height) { album, isSelected in
-///         (isSelected ? "› " : "  ") + album.title
+///         Text((isSelected ? "› " : "  ") + album.title).bold(isSelected)
 ///     }
 public struct List<Item> {
     /// The keys a list responds to. Replace or disable bindings to change them.
@@ -72,14 +73,20 @@ public struct List<Item> {
         return start..<(start + height)
     }
 
-    /// One line per visible item, drawn by `row` with the item and whether it's selected.
-    public func view(height: Int, _ row: (Item, Bool) -> String) -> String {
-        visibleRange(height: height).map { row(items[$0], $0 == selection) }.joined(separator: "\n")
+    /// The visible items stacked from the top, each drawn by `row` with the item and whether it's
+    /// selected. Rows should be one line high, as the window of visible items assumes: give wrapping
+    /// text a `.lineLimit(1)`.
+    public func view<Row: View>(height: Int, @ViewBuilder _ row: @escaping (Item, Bool) -> Row) -> some View {
+        view(height: height) { item, _, isSelected in row(item, isSelected) }
     }
 
-    /// Like ``view(height:_:)``, also passing each item's index.
-    public func view(height: Int, _ row: (Item, Int, Bool) -> String) -> String {
-        visibleRange(height: height).map { row(items[$0], $0, $0 == selection) }.joined(separator: "\n")
+    /// Like `view(height:_:)` with an item and whether it's selected, also passing each item's index.
+    public func view<Row: View>(height: Int, @ViewBuilder _ row: @escaping (Item, Int, Bool) -> Row) -> some View {
+        let rows = visibleRange(height: height).map { (index: $0, item: items[$0]) }
+        let selection = selection
+        return VStack(alignment: .leading) {
+            ForEach(rows, id: \.index) { row($0.item, $0.index, $0.index == selection) }
+        }
     }
 
     private func clamped(_ index: Int) -> Int {

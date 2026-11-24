@@ -72,7 +72,8 @@ model.items.view(height: ScreenLayout(model).listHeight) { item, isSelected in â
 
 Because both sides read the same function, paging, scrolling, and hit-testing always match what's
 drawn, and there's no size to keep in sync after a resize. LibComponents follows the same rule:
-components store only what the user changes, like a selection, and take sizes as arguments.
+components store only what the user changes, like a selection, and take heights as arguments.
+Widths come from layout, since they don't affect how keys are handled.
 
 ## Rendering
 

@@ -98,3 +98,49 @@ struct GeometryNode: LayoutNode {
         fit(content(size).render(size), in: size)
     }
 }
+
+/// A view built from the width it's offered, for content that adapts to the room it has, such as a
+/// line of help that drops entries or a text field that scrolls:
+///
+///     WidthReader { width in
+///         Text(width.map { $0 < 40 } ?? false ? "q quit" : "q quit   ? more keys")
+///     }
+///
+/// Unlike ``GeometryReader``, it takes only the size its content needs, so it sits in a stack
+/// beside other views. The width is nil when the view is asked for its ideal size.
+public struct WidthReader<Content: View>: View {
+    public typealias Body = Never
+    let content: (Int?) -> Content
+
+    public init(@ViewBuilder content: @escaping (Int?) -> Content) {
+        self.content = content
+    }
+}
+
+extension WidthReader: PrimitiveView {
+    func makeNode() -> any LayoutNode {
+        WidthNode { width in LibTUI.makeNode(content(width)) }
+    }
+}
+
+final class WidthNode: LayoutNode {
+    let content: (Int?) -> any LayoutNode
+    /// The width offered when the content chose each size, so it's drawn as it was measured: content
+    /// built for the width it settled on could differ from content built for the width offered.
+    private var offers: [CellSize: Int?] = [:]
+
+    init(content: @escaping (Int?) -> any LayoutNode) {
+        self.content = content
+    }
+
+    func size(for proposal: Proposal) -> CellSize {
+        let size = content(proposal.width).size(for: proposal)
+        offers[size] = .some(proposal.width)
+        return size
+    }
+
+    func render(_ size: CellSize) -> [String] {
+        let width = offers[size] ?? size.width
+        return fit(content(width).render(size), in: size)
+    }
+}

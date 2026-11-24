@@ -7,44 +7,50 @@ let package = Package(
     // macOS 14 for parameter packs in generic types (LibTUI's TupleView).
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "LibTerminal", targets: ["LibTerminal"]),
-        .library(name: "LibCLI", targets: ["LibCLI"]),
-        .library(name: "LibTUI", targets: ["LibTUI"]),
-        .library(name: "LibStyle", targets: ["LibStyle"]),
-        .library(name: "LibComponents", targets: ["LibComponents"]),
-        .library(name: "LibCLITesting", targets: ["LibCLITesting"]),
-        .executable(name: "Counter", targets: ["Counter"]),
-        .executable(name: "Picker", targets: ["Picker"]),
-        .executable(name: "Pager", targets: ["Pager"]),
+        // Everything in one module: `import CLIKit`.
+        .library(name: "CLIKit", targets: ["CLIKit"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
     ],
     targets: [
+        // The umbrella module programs import. It re-exports every library below.
+        .target(name: "CLIKit", dependencies: [
+            "LibCLI", "LibCLITesting", "LibComponents", "LibStyle", "LibTerminal", "LibTUI",
+        ]),
+
         // The terminal: raw input, decoding, colors, images.
         .target(name: "LibTerminal"),
         // Styling text: colors, attributes, padding, borders, joining blocks.
         .target(name: "LibStyle", dependencies: ["LibTerminal"]),
         // SwiftUI-style views and layout.
         .target(name: "LibTUI", dependencies: ["LibStyle", "LibTerminal"]),
-        // The runtime: programs, commands, subscriptions, rendering. Re-exports LibTerminal and LibTUI.
-        .target(name: "LibCLI", dependencies: ["LibTerminal", "LibTUI"]),
-        // Reusable components: text input, lists, viewports, key bindings, help.
-        .target(name: "LibComponents", dependencies: ["LibStyle", "LibTerminal"]),
+        // The runtime: programs, commands, subscriptions, rendering, command-line parsing.
+        // Re-exports LibTerminal, LibTUI, and ArgumentParser.
+        .target(name: "LibCLI", dependencies: [
+            "LibTerminal",
+            "LibTUI",
+            .product(name: "ArgumentParser", package: "swift-argument-parser"),
+        ]),
+        // Reusable components that draw as views: text input, lists, viewports, key bindings, help.
+        .target(name: "LibComponents", dependencies: ["LibTUI", "LibStyle", "LibTerminal"]),
         // Driving programs in tests.
         .target(name: "LibCLITesting", dependencies: ["LibCLI", "LibTerminal"]),
 
         // Examples of building programs with the libraries; see Examples/.
-        .executableTarget(name: "Counter", dependencies: ["LibCLI", "LibComponents"], path: "Examples/Counter"),
-        .executableTarget(name: "Picker", dependencies: ["LibCLI", "LibComponents"], path: "Examples/Picker"),
-        .executableTarget(name: "Pager", dependencies: ["LibCLI", "LibComponents"], path: "Examples/Pager"),
+        .executableTarget(name: "Counter", dependencies: ["CLIKit"], path: "Examples/Counter"),
+        .executableTarget(name: "Picker", dependencies: ["CLIKit"], path: "Examples/Picker"),
+        .executableTarget(name: "Pager", dependencies: ["CLIKit"], path: "Examples/Pager"),
 
         .testTarget(name: "LibTerminalTests", dependencies: ["LibTerminal"]),
         .testTarget(name: "LibStyleTests", dependencies: ["LibStyle", "LibTerminal"]),
         .testTarget(name: "LibTUITests", dependencies: ["LibTUI", "LibStyle", "LibTerminal"]),
         .testTarget(name: "LibCLITests", dependencies: ["LibCLI", "LibCLITesting", "LibTerminal"]),
-        .testTarget(name: "LibComponentsTests", dependencies: ["LibComponents", "LibStyle", "LibTerminal"]),
+        .testTarget(name: "LibComponentsTests", dependencies: ["LibComponents", "LibTUI", "LibStyle", "LibTerminal"]),
         .testTarget(name: "LibCLITestingTests", dependencies: ["LibCLITesting", "LibCLI", "LibTerminal"]),
         .testTarget(
             name: "ExamplesTests",
-            dependencies: ["Counter", "Picker", "Pager", "LibCLI", "LibCLITesting"],
+            dependencies: ["Counter", "Picker", "Pager", "CLIKit"],
             exclude: ["__Snapshots__"]
         ),
     ]

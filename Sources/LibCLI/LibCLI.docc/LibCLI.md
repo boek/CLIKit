@@ -11,12 +11,10 @@ changed. Side effects such as network requests and timers are ``Command``s that 
 for you, so `update` and `view` stay pure and easy to test.
 
 ```swift
-import LibCLI
+import CLIKit
 
 @main
 struct Counter: MainProgram {
-    init(invocation: Invocation, terminal: Terminal) {}
-
     var subscriptions: [Subscription<Key>] { [.keys { $0 }] }
 
     func initialize() -> (Int, Command<Key>?) { (0, nil) }

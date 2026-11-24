@@ -1,5 +1,4 @@
-import LibCLI
-import LibComponents
+import CLIKit
 
 /// Pick one item from a list, filtering by typing. Runs inline below the prompt rather than taking
 /// over the screen, prints the choice above itself, and leaves the final frame behind.
@@ -10,7 +9,7 @@ struct Picker: MainProgram {
     static let defaultItems = ["Swift", "Rust", "Go", "Zig", "Haskell", "OCaml", "Elixir", "Kotlin", "Python", "TypeScript"]
     static let height = 6
 
-    let items: [String]
+    @Argument(help: "The items to choose from.") var items: [String] = Picker.defaultItems
 
     struct Model {
         var filter = TextInput(placeholder: "Type to filter", prompt: "› ")
@@ -30,12 +29,10 @@ struct Picker: MainProgram {
         static let cancel = KeyBinding(.escape, .ctrl("c"), help: "esc", "cancel")
     }
 
-    init(items: [String] = Picker.defaultItems) {
-        self.items = items
-    }
+    init() {}
 
-    init(invocation: Invocation, terminal: Terminal) {
-        self.init(items: invocation.arguments.isEmpty ? Self.defaultItems : invocation.arguments)
+    init(items: [String]) {
+        self.items = items
     }
 
     func options(terminal: Terminal) -> ProgramOptions {
@@ -83,17 +80,18 @@ struct Picker: MainProgram {
         // Once a choice is printed, the view disappears and leaves just that line behind.
         if model.choice == nil {
             VStack(alignment: .leading) {
-                model.filter.view(width: 30)
-                VStack(alignment: .leading) {
+                model.filter.view()
+                    .frame(width: 32, alignment: .leading)
+                Group {
                     if model.list.isEmpty {
                         Text("  No matches").faint()
-                    }
-                    ForEach(model.list.visibleRange(height: Self.height)) { index in
-                        let item = model.list.items[index]
-                        if index == model.list.selection {
-                            Text("› " + item).foregroundColor(.ansi256(204))
-                        } else {
-                            Text("  " + item)
+                    } else {
+                        model.list.view(height: Self.height) { item, isSelected in
+                            if isSelected {
+                                Text("› " + item).foregroundColor(.ansi256(204))
+                            } else {
+                                Text("  " + item)
+                            }
                         }
                     }
                 }

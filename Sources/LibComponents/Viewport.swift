@@ -1,5 +1,6 @@
 internal import LibStyle
 public import LibTerminal
+public import LibTUI
 
 /// A window onto text that's taller than the space for it, scrolled with arrow, page, and vim-style keys.
 ///
@@ -72,10 +73,9 @@ public struct Viewport: Hashable, Sendable {
         return true
     }
 
-    /// Exactly `height` lines. Lines longer than `width` are clipped; nil leaves them as they are.
-    public func view(height: Int, width: Int? = nil) -> String {
-        let visible = lines.dropFirst(firstVisibleLine(height: height)).prefix(max(0, height))
-        var shown = visible.map { line in width.map { TextBlock.truncate(line, toWidth: $0, ellipsis: "") } ?? line }
+    /// Exactly `height` lines, as written: lines wider than the view is offered are clipped, not wrapped.
+    public func view(height: Int) -> some View {
+        var shown = Array(lines.dropFirst(firstVisibleLine(height: height)).prefix(max(0, height)))
         shown += Array(repeating: "", count: max(0, height - shown.count))
         return shown.joined(separator: "\n")
     }

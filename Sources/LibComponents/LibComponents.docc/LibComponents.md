@@ -18,16 +18,29 @@ case .key(let key):
 ```
 
 Components store only what the user changes: the text and cursor in a ``TextInput``, the selection
-in a ``List``, the scroll position in a ``Viewport``. How big they are comes from your layout and is
-passed in when handling keys and when drawing, so it can't fall out of step with the screen:
+in a ``List``, the scroll position in a ``Viewport``. Each draws itself with a `view` method that
+returns a LibTUI view, so it sits in stacks and takes modifiers like any other:
+
+```swift
+VStack(alignment: .leading) {
+    model.search.view()
+        .frame(width: 30, alignment: .leading)
+    model.albums.view(height: height) { album, isSelected in
+        Text(album.title).bold(isSelected)
+    }
+    .border(.rounded)
+    Help().view([Keys.play, Keys.quit])
+}
+```
+
+Width comes from the layout: a text field scrolls to the width it's offered, a viewport clips its
+lines, and help drops entries that don't fit. Height decides which rows a list or viewport shows and
+how far page keys move, so it's passed in both when handling keys and when drawing, from the same
+place, so it can't fall out of step with the screen:
 
 ```swift
 let height = ScreenLayout(model).listHeight
 if model.albums.handle(key, pageSize: height) { return nil }
-...
-model.albums.view(height: height) { album, isSelected in
-    (isSelected ? "› " : "  ") + album.title
-}
 ```
 
 ### Key bindings and help
@@ -42,7 +55,7 @@ enum Keys {
     static let quit = KeyBinding(.character("q"), help: "q", "quit")
 }
 
-Help().view([Keys.play, model.albums.keys.up, model.albums.keys.down], pinned: [Keys.quit], width: 40)
+Help().view([Keys.play, model.albums.keys.up, model.albums.keys.down], pinned: [Keys.quit])
 // ↵ play   ↑/k up   ↓/j down   q quit
 ```
 

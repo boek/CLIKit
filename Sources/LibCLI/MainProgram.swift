@@ -1,3 +1,4 @@
+public import ArgumentParser
 import Foundation
 public import LibTerminal
 
@@ -6,12 +7,24 @@ public import LibTerminal
 ///
 ///     @main extension MyProgram {}
 ///
-/// The default `main()` builds the program from the command line, runs it on the system terminal,
-/// and exits with 0 on quit, 130 on interrupt, or 1 after printing any other error.
-public protocol MainProgram: Program {
-    /// Configures the program from the command line before it starts. Throw ``Exit`` to stop without
-    /// running the program, for example after printing help or doing a non-interactive task.
-    init(invocation: Invocation, terminal: Terminal) async throws
+/// A main program declares its command-line arguments with ArgumentParser's `@Argument`, `@Option`,
+/// and `@Flag`, so `--help` and usage errors come for free:
+///
+///     @main
+///     struct Greeter: MainProgram {
+///         @Argument(help: "Who to greet.") var name = "world"
+///         @Flag(help: "Shout.") var loud = false
+///         // initialize, update, and view
+///     }
+///
+/// The default `main()` parses the command line, calls ``prepare(terminal:)``, runs the program on
+/// the system terminal, and exits with 0 on quit, 130 on interrupt, or 1 after printing any other
+/// error. Parsing errors exit with ArgumentParser's status, 64, after printing usage.
+public protocol MainProgram: Program, ParsableArguments {
+    /// Finishes setting up after the arguments are parsed and before the program starts, for work
+    /// that can fail, such as reading a file. Throw ``Exit`` to stop without running the program,
+    /// for example after doing a non-interactive task. Does nothing by default.
+    mutating func prepare(terminal: Terminal) async throws
 
     /// How to run the program. Defaults to ``ProgramOptions`` on `terminal`.
     func options(terminal: Terminal) -> ProgramOptions
@@ -35,23 +48,31 @@ public struct Exit: Error, Equatable, Sendable {
 }
 
 public extension MainProgram {
+    mutating func prepare(terminal: Terminal) async throws {}
+
     func options(terminal: Terminal) -> ProgramOptions {
         ProgramOptions(terminal: terminal)
     }
 
     static func main() async {
-        let terminal = Terminal.system
-        exit(await launch(Invocation.process(terminal: terminal), terminal: terminal))
+        Foundation.exit(await launch(terminal: .system))
     }
 
-    /// Creates and runs the program, returning the process exit status.
-    static func launch(_ invocation: Invocation, terminal: Terminal) async -> Int32 {
+    /// Parses `arguments`, then prepares and runs the program, returning the process exit status.
+    /// - Parameter arguments: The arguments after the executable's name. Defaults to the process's.
+    static func launch(arguments: [String]? = nil, terminal: Terminal) async -> Int32 {
         do {
-            let program = try await Self(invocation: invocation, terminal: terminal)
+            var program: Self
+            do {
+                program = try parse(arguments)
+            } catch {
+                throw Exit(exitCode(for: error).rawValue, message: fullMessage(for: error))
+            }
+            try await program.prepare(terminal: terminal)
             try await program.run(program.options(terminal: terminal))
             return 0
         } catch let request as Exit {
-            if let message = request.message {
+            if let message = request.message, !message.isEmpty {
                 let output = request.status == 0 ? terminal.stdout : terminal.stderr
                 try? output.write(message.hasSuffix("\n") ? message : message + "\n")
             }

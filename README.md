@@ -7,35 +7,35 @@ Swift libraries for writing interactive terminal programs, in the style of
 .package(path: "../CLIKit"),  // or a git URL once it has its own repository
 
 .executableTarget(name: "MyTool", dependencies: [
-    .product(name: "LibCLI", package: "CLIKit"),
-    .product(name: "LibComponents", package: "CLIKit"),
+    .product(name: "CLIKit", package: "CLIKit"),
 ]),
-.testTarget(name: "MyToolTests", dependencies: [
-    "MyTool",
-    .product(name: "LibCLITesting", package: "CLIKit"),
-]),
+.testTarget(name: "MyToolTests", dependencies: ["MyTool"]),
 ```
+
+`import CLIKit` brings in everything: the runtime, views, styles, components, the terminal,
+ArgumentParser, and the testing helpers.
 
 Requires macOS 14 (for the parameter packs in LibTUI's view builder) and Swift 6.2.
 
-## Libraries
+## Modules
 
-| Library | Purpose |
+CLIKit is built from these modules, which it re-exports. They're internal to the package for now;
+import `CLIKit`.
+
+| Module | Purpose |
 |---|---|
 | **LibTerminal** | Raw input, decoding keys, pastes, mouse events, and terminal replies; colors and color profiles; kitty graphics and half-block images. |
-| **LibCLI** | The runtime: `Program` (model, update, view), commands, subscriptions, rendering, terminal queries, and `MainProgram` for `@main`. Re-exports LibTerminal and LibTUI, so `import LibCLI` is enough for most programs. |
+| **LibCLI** | The runtime: `Program` (model, update, view), commands, subscriptions, rendering, terminal queries, and `MainProgram` for `@main`, with command-line arguments from [ArgumentParser](https://github.com/apple/swift-argument-parser). Re-exports ArgumentParser. |
 | **LibTUI** | SwiftUI-style views: `View`, `@ViewBuilder`, `Text`, `VStack`/`HStack`, `Spacer`, `ForEach`, `GeometryReader`, and modifiers like `.padding`, `.frame`, `.border`, `.bold`. |
 | **LibStyle** | `Style` for colors, padding, borders, sizing, and alignment; `Layout` for joining blocks; `TextBlock` for measuring and wrapping. |
 | **LibComponents** | `TextInput`, `List`, `Viewport`, `KeyBinding`, and `Help`. |
 | **LibCLITesting** | `TestTerminal` for driving programs in tests, `Screen` for checking what's on it, and `Snapshots`. |
 
 ```swift
-import LibCLI
+import CLIKit
 
 @main
 struct Counter: MainProgram {
-    init(invocation: Invocation, terminal: Terminal) {}
-
     var subscriptions: [Subscription<Key>] { [.keys { $0 }] }
 
     func initialize() -> (Int, Command<Key>?) { (0, nil) }
