@@ -45,7 +45,7 @@ public struct ProgramOptions {
     public var altScreen: Bool
     /// The maximum render rate, capped at 120. Zero or less renders after every update.
     public var framesPerSecond: Int
-    /// Handles window resizes, SIGINT (interrupt), and SIGTERM (quit).
+    /// Handles window resizes, SIGINT (interrupt), and SIGTERM or SIGHUP (quit).
     public var handlesSignals: Bool
     /// Delivers pastes whole to ``Subscription/paste(_:)`` instead of as one key per character.
     public var bracketedPaste: Bool
@@ -250,7 +250,11 @@ private struct ProgramLoop<P: Program> {
             ]
         }
         if !keyHandlers.isEmpty || terminal.stdin.isTTY {
-            reader.start(deliver: { send(.input($0)) }, fail: { send(.failed($0)) })
+            reader.start(
+                deliver: { send(.input($0)) },
+                end: { send(.control(.quit)) },
+                fail: { send(.failed($0)) }
+            )
         }
 
         var (model, command) = program.initialize()
@@ -592,12 +596,18 @@ private final class InputReader: @unchecked Sendable {
         self.input = input
     }
 
-    func start(deliver: @escaping @Sendable ([InputEvent]) -> Void, fail: @escaping @Sendable (any Error) -> Void) {
+    /// Delivers decoded input until stopped. At end of input, such as when the terminal hangs up,
+    /// calls `end`, since no more keys can arrive.
+    func start(
+        deliver: @escaping @Sendable ([InputEvent]) -> Void,
+        end: @escaping @Sendable () -> Void,
+        fail: @escaping @Sendable (any Error) -> Void
+    ) {
         isStarted = true
         let thread = Thread { [self] in
             defer { finished.signal() }
             do {
-                try read(deliver: deliver)
+                if try read(deliver: deliver), !stopped { end() }
             } catch {
                 if !stopped { fail(error) }
             }
@@ -617,7 +627,8 @@ private final class InputReader: @unchecked Sendable {
 
     private var stopped: Bool { lock.withLock { isStopped } }
 
-    private func read(deliver: @Sendable ([InputEvent]) -> Void) throws {
+    /// Reads until stopped or end of input, returning whether input ended.
+    private func read(deliver: @Sendable ([InputEvent]) -> Void) throws -> Bool {
         var decoder = InputDecoder()
         func emit(_ events: [InputEvent]) {
             if !events.isEmpty { deliver(events) }
@@ -629,12 +640,13 @@ private final class InputReader: @unchecked Sendable {
                 continue
             }
             let data = try input.read(upToCount: 4096)
-            guard !stopped else { return }
+            guard !stopped else { return false }
             guard !data.isEmpty else {
                 emit(decoder.flush())
-                return
+                return true
             }
             emit(decoder.decode(data))
         }
+        return false
     }
 }

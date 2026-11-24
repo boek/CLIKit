@@ -201,6 +201,16 @@ private struct SizeWatcher: Program {
     #expect(messages.allSatisfy { $0 == "raised" })
 }
 
+@Test func endOfInputQuits() async throws {
+    let fake = TestTerminal(keys: "+")
+    fake.closeInput()
+
+    let count = try await Counter().run(fake.options)
+
+    #expect(count == 1, "Input before the end should still be delivered")
+    #expect(!fake.isInKeyMode)
+}
+
 private struct Streaming: Program {
     struct Failure: Error {}
     let fails: Bool

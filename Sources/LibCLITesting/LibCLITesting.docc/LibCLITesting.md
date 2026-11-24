@@ -45,7 +45,8 @@ screen and mouse tracking, so the test sees what users see.
 
 A ``TestTerminal`` behaves like a real one in the ways programs depend on:
 
-- Its input stays open until ``TestTerminal/closeInput()``.
+- Its input stays open until ``TestTerminal/closeInput()``, which quits a running program as a
+  terminal hanging up does.
 - It answers device attributes requests, and any other ``TestTerminal/Answer``s you give it, so
   terminal queries resolve as they would in a terminal that does or doesn't support them.
 - ``TestTerminal/resize(rows:columns:)`` and ``TestTerminal/raise(_:)`` deliver window changes and

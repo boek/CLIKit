@@ -33,21 +33,25 @@ public extension Terminal {
 
     #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
     private static func observeSystemSignal(_ kind: Signal, _ handler: @escaping @Sendable () -> Void) -> () -> Void {
-        let number: Int32 = switch kind {
-        case .windowSizeChanged: SIGWINCH
-        case .interrupt: SIGINT
-        case .terminate: SIGTERM
+        // A hangup, when the terminal closes, ends the program like a request to terminate.
+        let numbers: [Int32] = switch kind {
+        case .windowSizeChanged: [SIGWINCH]
+        case .interrupt: [SIGINT]
+        case .terminate: [SIGTERM, SIGHUP]
         }
-        // Dispatch sources only observe signals; ignore the default action so delivery
-        // does not end the process. SIGWINCH is ignored by default.
-        let previous = number == SIGWINCH ? nil : signal(number, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-        source.setEventHandler(handler: handler)
-        source.resume()
-        return {
-            source.cancel()
-            if let previous { _ = signal(number, previous) }
+        let stops = numbers.map { number in
+            // Dispatch sources only observe signals; ignore the default action so delivery
+            // does not end the process. SIGWINCH is ignored by default.
+            let previous = number == SIGWINCH ? nil : signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler(handler: handler)
+            source.resume()
+            return {
+                source.cancel()
+                if let previous { _ = signal(number, previous) }
+            }
         }
+        return { stops.forEach { $0() } }
     }
     #endif
 

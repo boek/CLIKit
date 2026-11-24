@@ -142,6 +142,7 @@ public struct Terminal {
     public enum Signal: Hashable, Sendable {
         case windowSizeChanged
         case interrupt
+        /// A request to end the process, such as SIGTERM, or the terminal hanging up (SIGHUP).
         case terminate
     }
 
