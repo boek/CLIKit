@@ -1,21 +1,15 @@
-import Foundation
-
-/// Something the runtime did, reported to ``ProgramOptions/trace`` for logging or a debug console.
+/// Something the runtime did, for ``SceneConfiguration/trace``.
 public enum TraceEvent: Sendable {
-    /// A message, described with `String(describing:)`, about to be passed to `update`.
-    case message(String)
-    /// A command starting: one returned from `update` or `initialize`, or a command inside a batch
-    /// or sequence. See ``Command/description``.
-    case command(String)
-    /// A frame drawn, with how long it took to build the view, lay it out, and write it.
+    /// Input from the terminal, as decoded: a key, paste, mouse event, focus change, or reply.
+    case input(String)
+    /// A request from the app, such as quit or println, as the runtime carries it out.
+    case action(String)
+    /// A frame drawn, with how long it took to build the views, lay them out, and write them.
     case rendered(Duration)
-    /// A subscription stopped because its source threw. Errors from ``Subscription/stream(_:_:)``
-    /// end that subscription only; errors from other subscriptions also stop the program.
-    case subscriptionFailed(any Error)
 }
 
-/// Hands trace events to the program's hook in order, on a task of their own, so a slow hook never
-/// holds up the update loop. Events are only built when there's a hook.
+/// Hands trace events to the app's hook in order, on a task of their own, so a slow hook never
+/// holds up the app. Events are only built when there's a hook.
 struct Tracer: Sendable {
     private let continuation: AsyncStream<TraceEvent>.Continuation?
     private let task: Task<Void, Never>?

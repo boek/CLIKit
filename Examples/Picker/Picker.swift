@@ -5,28 +5,34 @@ import CLIKit
 ///
 ///     swift run Picker Swift Rust Go Zig Haskell
 @main
-struct Picker: MainProgram {
+struct Picker: App {
     static let configuration = CommandConfiguration(
         abstract: "Pick one item from a list, filtering by typing.",
         discussion: "Prints the item you pick. Press enter to pick and esc to cancel."
     )
 
     static let defaultItems = ["Swift", "Rust", "Go", "Zig", "Haskell", "OCaml", "Elixir", "Kotlin", "Python", "TypeScript"]
-    static let height = 6
 
     @Argument(help: "The items to choose from.") var items: [String] = Picker.defaultItems
 
-    struct Model {
-        var filter = TextInput(placeholder: "Type to filter", prompt: "› ")
-        var list: List<String>
-        var choice: String?
+    var body: some Scene {
+        Window { PickerView(items: items) }
+            .mouseTracking(.clicks)
     }
+}
 
-    enum Message: Sendable {
-        case key(Key)
-        case paste(String)
-        case mouse(MouseEvent)
-    }
+struct PickerView: View {
+    let items: [String]
+
+    static let height = 6
+    /// The row where the list starts, relative to the top of the view.
+    static let firstListRow = 1
+
+    @State private var filter = ""
+    @State private var selection = 0
+    @State private var choice: String?
+    @Environment(\.quit) private var quit
+    @Environment(\.terminal) private var terminal
 
     enum Keys {
         static let choose = KeyBinding(.enter, help: "↵", "choose")
@@ -34,56 +40,23 @@ struct Picker: MainProgram {
         static let cancel = KeyBinding(.escape, .ctrl("c"), help: "esc", "cancel")
     }
 
-    var options: ProgramOptions { ProgramOptions(mouse: .clicks) }
-
-    var subscriptions: [Subscription<Message>] {
-        [.keys(Message.key), .paste(Message.paste), .mouse(Message.mouse)]
+    private var matches: [String] {
+        let filter = filter.lowercased()
+        return filter.isEmpty ? items : items.filter { $0.lowercased().contains(filter) }
     }
 
-    func initialize() -> (Model, Command<Message>?) {
-        var model = Model(list: List(items, height: Self.height))
-        model.filter.promptStyle = Style().foregroundColor(.ansi256(204))
-        return (model, nil)
-    }
-
-    func update(_ model: inout Model, _ message: Message) -> Command<Message>? {
-        switch message {
-        case .key(Keys.choose):
-            guard let choice = model.list.selectedItem else { return nil }
-            model.choice = choice
-            return .sequence(.println("Picked \(choice)"), .quit)
-        case .key(Keys.cancel):
-            return .quit
-        case .key(let key):
-            // The list gets movement keys first; everything else edits the filter.
-            if model.list.handle(key) { return nil }
-            if model.filter.handle(key) { applyFilter(&model) }
-        case .paste(let text):
-            model.filter.insert(text)
-            applyFilter(&model)
-        case .mouse(let event):
-            // Rows start below the filter line.
-            let row = event.row - (Self.firstListRow)
-            if event.button == .wheelUp { model.list.selection -= 1 }
-            if event.button == .wheelDown { model.list.selection += 1 }
-            if event.action == .press, event.button == .left, model.list.visibleRange.indices.contains(row) {
-                model.list.selection = model.list.visibleRange.lowerBound + row
-            }
-        }
-        return nil
-    }
-
-    func view(_ model: Model) -> some View {
+    var body: some View {
         // Once a choice is printed, the view disappears and leaves just that line behind.
-        if model.choice == nil {
+        if choice == nil {
             VStack(alignment: .leading) {
-                model.filter.view()
+                TextField("Type to filter", text: $filter, prompt: "› ")
                     .frame(width: 32, alignment: .leading)
                 Group {
-                    if model.list.isEmpty {
+                    if matches.isEmpty {
                         Text("  No matches").faint()
                     } else {
-                        model.list.view { item, isSelected in
+                        // The field has focus; the list moves with the arrow keys the field leaves.
+                        List(matches, selection: $selection, height: Self.height) { item, isSelected in
                             if isSelected {
                                 Text("› " + item).foregroundColor(.ansi256(204))
                             } else {
@@ -95,7 +68,27 @@ struct Picker: MainProgram {
                 .frame(width: 32, height: Self.height, alignment: .topLeading)
                 Self.help.view([Keys.choose, Keys.move, Keys.cancel])
             }
+            .textFieldStyle(TextFieldStyle(prompt: Style().foregroundColor(.ansi256(204))))
+            .onChange(of: filter) { selection = 0 }
+            .onKeyPress(Keys.choose) { choose() }
+            .onKeyPress(Keys.cancel) { quit() }
+            // Inline, views don't know which screen rows they're on, so clicks are matched to rows
+            // here. The view starts at the top of the screen.
+            .onMouse(.window) { event in
+                guard event.action == .press, event.button == .left else { return }
+                let visible = ListState(matches, height: Self.height, selection: selection).visibleRange
+                let row = event.row - Self.firstListRow
+                if (0..<visible.count).contains(row) { selection = visible.lowerBound + row }
+            }
         }
+    }
+
+    private func choose() {
+        guard matches.indices.contains(selection) else { return }
+        let picked = matches[selection]
+        choice = picked
+        terminal.println("Picked \(picked)")
+        quit()
     }
 
     static let help: Help = {
@@ -104,13 +97,4 @@ struct Picker: MainProgram {
         help.descriptionStyle = Style().faint()
         return help
     }()
-
-    /// The row where the list starts, relative to the top of the view.
-    static let firstListRow = 1
-
-    private func applyFilter(_ model: inout Model) {
-        let filter = model.filter.text.lowercased()
-        model.list.items = filter.isEmpty ? items : items.filter { $0.lowercased().contains(filter) }
-        model.list.selection = 0
-    }
 }

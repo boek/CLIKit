@@ -1,5 +1,6 @@
 /// Builds views from the statements in a closure, like SwiftUI's `ViewBuilder`: each expression is a
 /// child, and `if`, `if`/`else`, `switch`, and `for` work as you'd expect.
+@MainActor
 @resultBuilder
 public enum ViewBuilder {
     public static func buildBlock() -> EmptyView { EmptyView() }
@@ -42,8 +43,10 @@ public struct TupleView<each Content: View>: View {
 extension TupleView: ViewList {
     func makeNodes() -> [any LayoutNode] {
         var nodes: [any LayoutNode] = []
+        var index = 0
         for view in repeat each content {
-            nodes += LibTUI.makeNodes(view)
+            nodes += LibTUI.makeNodes(view, at: .index(index))
+            index += 1
         }
         return nodes
     }
@@ -59,8 +62,8 @@ public enum ConditionalContent<First: View, Second: View>: View {
 extension ConditionalContent: ViewList {
     func makeNodes() -> [any LayoutNode] {
         switch self {
-        case .first(let view): LibTUI.makeNodes(view)
-        case .second(let view): LibTUI.makeNodes(view)
+        case .first(let view): LibTUI.makeNodes(view, at: .index(0))
+        case .second(let view): LibTUI.makeNodes(view, at: .index(1))
         }
     }
 }
@@ -87,6 +90,6 @@ public struct ViewArray<Content: View>: View {
 
 extension ViewArray: ViewList {
     func makeNodes() -> [any LayoutNode] {
-        content.flatMap { LibTUI.makeNodes($0) }
+        content.enumerated().flatMap { index, view in LibTUI.makeNodes(view, at: .index(index)) }
     }
 }

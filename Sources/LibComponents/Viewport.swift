@@ -1,15 +1,18 @@
 internal import LibStyle
 public import LibTerminal
-public import LibTUI
+package import LibTUI
 
-/// A window onto text that's taller than the space for it, scrolled with arrow, page, and vim-style keys.
+/// The content and scroll position of a ``Viewport``: a window onto text that's taller than the
+/// space for it, scrolled with arrow, page, and vim-style keys.
 ///
-/// Set ``height`` to the lines the viewport has on screen, for example when the window resizes:
+/// Keep it in `@State` and pass a binding to the view. Set ``height`` to the lines the viewport has
+/// on screen, for example when the window resizes:
 ///
-///     case .resized(let size):
-///         model.viewport.height = size.rows - 2
-///     case .key(let key):
-///         if model.viewport.handle(key) { return nil }
+///     @State private var viewport = ViewportState()
+///     @Environment(\.windowSize) private var windowSize
+///
+///     Viewport($viewport)
+///         .onChange(of: windowSize.rows, initial: true) { viewport.height = windowSize.rows - 4 }
 ///
 /// The scroll position always fits the content and height: growing the window shows more above
 /// rather than leaving space below, and shrinking content never scrolls past the end.
@@ -17,7 +20,7 @@ public import LibTUI
 /// For a log that keeps growing, ``append(_:)`` lines rather than setting ``content``, and cap it with
 /// ``maximumLines``. A viewport scrolled to the bottom follows new lines; one scrolled up stays on
 /// the lines it shows.
-public struct Viewport: Hashable, Sendable {
+public struct ViewportState: Hashable, Sendable {
     public struct Keys: Hashable, Sendable {
         public var up = KeyBinding(.up, .character("k"), help: "↑/k", "up")
         public var down = KeyBinding(.down, .character("j"), help: "↓/j", "down")
@@ -52,23 +55,8 @@ public struct Viewport: Hashable, Sendable {
     /// the bottom stays there as the content or height changes.
     private var offset = 0
     public var keys = Keys()
-    /// The identity the viewport's lines are tagged with. Unique to each new viewport unless you
-    /// pass one.
-    public var id: ComponentID
-
     public init(_ content: String = "", height: Int? = nil) {
-        self.init(content, height: height, id: .unique())
-    }
-
-    /// A viewport whose lines are tagged with `id`, for one that's recreated but should keep
-    /// claiming clicks the same way.
-    public init(_ content: String = "", height: Int? = nil, id: some Hashable & Sendable) {
-        self.init(content, height: height, id: ComponentID(id))
-    }
-
-    private init(_ content: String, height: Int?, id: ComponentID) {
         self.height = height
-        self.id = id
         lines = content.isEmpty ? [] : TextBlock.lines(content)
     }
 
@@ -87,11 +75,6 @@ public struct Viewport: Hashable, Sendable {
         }
         if follows { scrollToBottom() }
         trim()
-    }
-
-    /// The index in ``lines`` of the line under the pointer, in the frame last drawn, or nil.
-    public func line(at event: MouseEvent) -> Int? {
-        event.row(of: id).flatMap { lines.indices.contains($0) ? $0 : nil }
     }
 
     /// The first line shown.
@@ -134,14 +117,15 @@ public struct Viewport: Hashable, Sendable {
         return true
     }
 
-    /// Exactly ``height`` lines, as written: lines wider than the view is offered are clipped, not
-    /// wrapped. Each line is a mouse region, for ``line(at:)``.
-    public func view() -> some View {
+    /// The visible lines as a view, as a ``Viewport`` draws them.
+    @MainActor
+    package func view() -> some View { visibleText }
+
+    /// Exactly ``height`` lines, as written.
+    var visibleText: String {
         var shown = Array(lines.dropFirst(firstVisibleLine).prefix(visibleHeight))
-        let count = shown.count
         shown += Array(repeating: "", count: max(0, visibleHeight - shown.count))
         return shown.joined(separator: "\n")
-            .lineRegions(rowRegions(id, firstVisibleLine..<(firstVisibleLine + count)))
     }
 
     private var visibleHeight: Int { max(0, height ?? lines.count) }

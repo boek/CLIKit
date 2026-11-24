@@ -28,8 +28,21 @@ struct NowPlaying: View {
 }
 ```
 
-Return views from a LibCLI program's `view`, which is a ``ViewBuilder`` like a SwiftUI `body`, or
-draw one to text yourself with ``View/render(width:height:)``.
+Put views in a LibCLI app's `Window`, or draw one to text yourself with
+``View/render(width:height:)``.
+
+### State and events
+
+Views keep data across frames as in SwiftUI. ``State`` is storage that belongs to the view's place
+in the tree, ``Binding`` shares it with a child, ``Environment`` reads values passed down from the
+views around this one, and ``FocusState`` tracks which view has focus. Changing any of them, or an
+`@Observable` object a view read, draws a new frame.
+
+Behavior attaches with modifiers: ``View/onKeyPress(_:action:)`` and ``View/onPaste(perform:)`` for
+input, ``View/focusable(_:)`` and ``View/focused(_:)`` for focus, ``View/onTapGesture(perform:)``
+and ``View/onMouse(_:perform:)`` for the mouse, and ``View/task(_:)``, ``View/onAppear(perform:)``,
+``View/onDisappear(perform:)``, and ``View/onChange(of:initial:_:)-(Value,_,(Value,Value)->Void)``
+for lifecycle. ``View/id(_:)`` gives a view an explicit identity.
 
 ### Layout
 
@@ -62,9 +75,10 @@ sequences, such as LibComponents views, LibStyle output, or images drawn with ch
 
 ### Mouse regions
 
-Tag a view with ``View/mouseRegion(_:)`` and LibCLI tells you when the mouse is over it: mouse events
-carry the tags under the pointer in the frame last drawn, innermost first. Layers hide the regions
-beneath them, so a click on a popup never reaches the view underneath.
+``View/onTapGesture(perform:)`` and ``View/onMouse(_:perform:)`` get the mouse events over their
+view, found from the frame last drawn, innermost first. Tag a view with ``View/mouseRegion(_:)`` to
+recognize it in a window-wide handler: mouse events carry the tags under the pointer. Layers hide
+the views beneath them, so a click on a popup never reaches the view underneath.
 
 ### Styling
 
@@ -83,6 +97,17 @@ outer style resumes after them. For anything else LibStyle can do, use ``View/st
 - ``Spacer``
 - ``Divider``
 - ``EmptyView``
+
+### State and data flow
+
+- ``State``
+- ``Binding``
+- ``Environment``
+- ``EnvironmentValues``
+- ``EnvironmentKey``
+- ``FocusState``
+- ``KeyPress``
+- ``MouseScope``
 
 ### Arranging views
 

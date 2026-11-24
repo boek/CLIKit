@@ -1,7 +1,7 @@
 import Foundation
 
 /// A value shared between the test and the closures it hands to a program.
-final class Locked<Value>: @unchecked Sendable {
+nonisolated final class Locked<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Value
 

@@ -2,6 +2,10 @@
 
 import PackageDescription
 
+/// Test targets that build views: views run on the main actor, as in SwiftUI, and this saves
+/// marking every test `@MainActor`.
+let mainActorByDefault: [SwiftSetting] = [.defaultIsolation(MainActor.self)]
+
 let package = Package(
     name: "CLIKit",
     // macOS 14 for parameter packs in generic types (LibTUI's TupleView).
@@ -44,14 +48,15 @@ let package = Package(
 
         .testTarget(name: "LibTerminalTests", dependencies: ["LibTerminal"]),
         .testTarget(name: "LibStyleTests", dependencies: ["LibStyle", "LibTerminal"]),
-        .testTarget(name: "LibTUITests", dependencies: ["LibTUI", "LibStyle", "LibTerminal"]),
-        .testTarget(name: "LibCLITests", dependencies: ["LibCLI", "LibCLITesting", "LibTerminal"]),
-        .testTarget(name: "LibComponentsTests", dependencies: ["LibComponents", "LibTUI", "LibStyle", "LibTerminal"]),
-        .testTarget(name: "LibCLITestingTests", dependencies: ["LibCLITesting", "LibCLI", "LibTerminal"]),
+        .testTarget(name: "LibTUITests", dependencies: ["LibTUI", "LibStyle", "LibTerminal"], swiftSettings: mainActorByDefault),
+        .testTarget(name: "LibCLITests", dependencies: ["LibCLI", "LibCLITesting", "LibTerminal"], swiftSettings: mainActorByDefault),
+        .testTarget(name: "LibComponentsTests", dependencies: ["LibComponents", "LibTUI", "LibStyle", "LibTerminal"], swiftSettings: mainActorByDefault),
+        .testTarget(name: "LibCLITestingTests", dependencies: ["LibCLITesting", "LibCLI", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(
             name: "ExamplesTests",
             dependencies: ["Counter", "Picker", "Pager", "CLIKit"],
-            exclude: ["__Snapshots__"]
+            exclude: ["__Snapshots__"],
+            swiftSettings: mainActorByDefault
         ),
     ]
 )

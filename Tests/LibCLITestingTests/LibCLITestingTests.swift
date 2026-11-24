@@ -74,39 +74,34 @@ import Testing
 
 // MARK: TestTerminal
 
-private struct Counter: Program {
-    var subscriptions: [Subscription<Key>] { [.keys { $0 }] }
-    func initialize() -> (Int, Command<Key>?) { (0, nil) }
-    func update(_ count: inout Int, _ key: Key) -> Command<Key>? {
-        switch key {
-        case .up: count += 1
-        case .character("q"): return .quit
-        default: break
-        }
-        return nil
+private struct Counter: View {
+    @State private var count = 0
+    @Environment(\.quit) private var quit
+    var body: some View {
+        "Count: \(count)"
+            .onKeyPress(.up) { count += 1 }
+            .onKeyPress(.character("q")) { quit() }
     }
-    func view(_ count: Int) -> String { "Count: \(count)" }
 }
 
-@Test func runDrivesAProgramWithAScript() async throws {
+@Test func runDrivesAViewWithAScript() async throws {
     let terminal = TestTerminal()
 
-    let count = try await terminal.run(Counter()) { terminal in
+    try await terminal.run(Counter()) { terminal in
         try await terminal.waitFor(text: "Count: 0")
         terminal.press(.up, .up)
         try await terminal.waitFor(text: "Count: 2")
         terminal.press(.character("q"))
     }
 
-    #expect(count == 2)
     #expect(terminal.screen.text == "Count: 2")
     #expect(!terminal.isInKeyMode, "Raw mode is restored")
 }
 
-@Test func failedWaitsStopTheProgramAndReportTheScreen() async {
+@Test func failedWaitsStopTheAppAndReportTheScreen() async {
     let terminal = TestTerminal()
     do {
-        _ = try await terminal.run(Counter()) { terminal in
+        try await terminal.run(Counter()) { terminal in
             try await terminal.waitFor(text: "Count: 5", timeout: .milliseconds(50))
         }
         Issue.record("Expected a timeout")
@@ -118,55 +113,58 @@ private struct Counter: Program {
     }
 }
 
-@Test func programsThatNeverExitAreStopped() async {
+@Test func appsThatNeverExitAreStopped() async {
     let terminal = TestTerminal()
     await #expect(throws: TestTerminal.DidNotExit.self) {
-        _ = try await terminal.run(Counter(), timeout: .milliseconds(100))
+        try await terminal.run(Counter(), timeout: .milliseconds(100))
+    }
+}
+
+private struct Asker: View {
+    @State private var answers: [String] = []
+    @Environment(\.terminal) private var terminal
+    @Environment(\.quit) private var quit
+
+    var body: some View {
+        answers.joined(separator: ", ")
+            .task {
+                answers.append("kitty \(await terminal.query(.kittyGraphics) != nil)")
+                if case .color(_, let color) = await terminal.query(.backgroundColor) {
+                    answers.append("background \(color)")
+                } else {
+                    answers.append("background none")
+                }
+                quit()
+            }
     }
 }
 
 @Test func answersQueriesLikeARealTerminal() async throws {
-    struct Asker: Program {
-        func initialize() -> ([String], Command<String>?) {
-            ([], .sequence(
-                .query(.kittyGraphics) { "kitty \($0 != nil)" },
-                .query(.backgroundColor) { reply in
-                    if case .color(_, let color) = reply { "background \(color)" } else { "background none" }
-                },
-                .quit
-            ))
-        }
-        func update(_ model: inout [String], _ message: String) -> Command<String>? {
-            model.append(message)
-            return nil
-        }
-        func view(_ model: [String]) -> String { model.joined(separator: ", ") }
-    }
+    let supported = TestTerminal(answers: [.kittyGraphicsSupported, .backgroundColor("1e1e2e"), .deviceAttributes])
+    try await supported.run(Asker())
+    #expect(supported.screen.text == "kitty true, background rgb(red: 30, green: 30, blue: 46)")
 
-    let supported = try await TestTerminal(answers: [.kittyGraphicsSupported, .backgroundColor("1e1e2e"), .deviceAttributes]).run(Asker())
-    #expect(supported == ["kitty true", "background rgb(red: 30, green: 30, blue: 46)"])
-
-    let plain = try await TestTerminal().run(Asker())
-    #expect(plain == ["kitty false", "background none"], "Only device attributes: everything else is unsupported")
+    let plain = TestTerminal()
+    try await plain.run(Asker())
+    #expect(plain.screen.text == "kitty false, background none", "Only device attributes: everything else is unsupported")
 }
 
-@Test func resizingTellsTheProgram() async throws {
-    struct Sizes: Program {
-        var subscriptions: [Subscription<Terminal.Size>] { [.windowSize { $0 }] }
-        func initialize() -> ([Terminal.Size], Command<Terminal.Size>?) { ([], nil) }
-        func update(_ sizes: inout [Terminal.Size], _ size: Terminal.Size) -> Command<Terminal.Size>? {
-            sizes.append(size)
-            return sizes.count == 2 ? .quit : nil
-        }
-        func view(_ sizes: [Terminal.Size]) -> String { sizes.last.map { "\($0.columns)x\($0.rows)" } ?? "" }
+private struct Sizes: View {
+    @Environment(\.windowSize) private var size
+    @Environment(\.quit) private var quit
+    var body: some View {
+        "\(size.columns)x\(size.rows)"
+            .onChange(of: size) { quit() }
     }
+}
 
+@Test func resizingTellsTheViews() async throws {
     let terminal = TestTerminal(size: .init(rows: 10, columns: 40))
-    let sizes = try await terminal.run(Sizes()) { terminal in
+    try await terminal.run(Sizes()) { terminal in
         try await terminal.waitFor(text: "40x10")
         terminal.resize(rows: 5, columns: 20)
     }
-    #expect(sizes == [.init(rows: 10, columns: 40), .init(rows: 5, columns: 20)])
+    #expect(terminal.screen.text == "20x5")
 }
 
 // MARK: Snapshots
@@ -200,69 +198,41 @@ private struct Counter: Program {
 }
 
 /// Greets a name from the command line.
-private struct Greeter: MainProgram {
+private struct Greeter: App {
     @Argument var name = "world"
     @Flag var loud = false
 
-    var options: ProgramOptions { ProgramOptions(altScreen: true) }
-
-    var subscriptions: [Subscription<Key>] { [.keys { $0 }] }
-    func initialize() -> (String, Command<Key>?) { ("Hello, \(name)" + (loud ? "!" : "."), nil) }
-    func update(_ model: inout String, _ key: Key) -> Command<Key>? { .quit }
-    func view(_ model: String) -> String { model }
+    var body: some Scene {
+        Window { Greeting(text: "Hello, \(name)" + (loud ? "!" : ".")) }
+            .presentation(.fullScreen)
+    }
 }
 
-@Test func runsAMainProgramFromArguments() async throws {
+private struct Greeting: View {
+    let text: String
+    @Environment(\.quit) private var quit
+    var body: some View {
+        text.onKeyPress { _ in
+            quit()
+            return .handled
+        }
+    }
+}
+
+@Test func runsAnAppFromArguments() async throws {
     let terminal = TestTerminal()
-    let greeting = try await terminal.run(Greeter.self, arguments: ["Ada", "--loud"]) { terminal in
+    try await terminal.run(Greeter.self, arguments: ["Ada", "--loud"]) { terminal in
         let screen = try await terminal.waitFor(text: "Hello, Ada!")
-        #expect(screen.isAltScreen, "It runs with the options the program chooses")
+        #expect(screen.isAltScreen, "It runs the scene the app describes")
         terminal.press(.enter)
     }
-    #expect(greeting == "Hello, Ada!")
 
-    let byDefault = try await TestTerminal().run(Greeter.self) { terminal in
+    try await TestTerminal().run(Greeter.self) { terminal in
         try await terminal.waitFor(text: "Hello, world.")
         terminal.press(.enter)
     }
-    #expect(byDefault == "Hello, world.", "Defaults come from parsing no arguments")
 
     await #expect(throws: (any Error).self) {
         try await TestTerminal().run(Greeter.self, arguments: ["--nope"])
     }
-}
-
-// MARK: Inspecting commands
-
-@Test func commandsListTheirControlSequencesAndQueriesInOrder() {
-    let command: Command<String>? = .batch(
-        .writeControlSequence("a"),
-        .sequence(.query(.backgroundColor) { _ in nil }, .writeControlSequence("b")),
-        .message("ignored"),
-        .query(.kittyGraphics) { _ in nil }
-    )
-    #expect(command.controlSequences == ["a", "b"])
-    #expect(command.queries == [.backgroundColor, .kittyGraphics])
-
-    let none: Command<String>? = nil
-    #expect(none.controlSequences.isEmpty && none.queries.isEmpty && !none.quits)
-}
-
-@Test func commandsTellWhetherTheyQuit() {
-    #expect(Command<String>.quit.quits)
-    #expect(Command<String>.sequence(.message("bye"), .quit).quits, "Quitting after other commands")
-    #expect(Command<String>.exit(2, message: "no").exit == Exit(2, message: "no"))
-    #expect(Command<String>.exit(2).quits)
-    #expect(!Command<String>.message("stay").quits)
-    #expect(Command<String>.quit.exit == nil)
-}
-
-@Test func commandsRunTheirWorkInOrder() async {
-    let command: Command<String>? = .sequence(
-        .message("one"),
-        .batch(Command { "two" }, Command { nil }, .quit),
-        Command { "three" }
-    )
-    #expect(await command.messages() == ["one", "two", "three"])
-    #expect(await Command<String>.message("only").messages() == ["only"])
 }

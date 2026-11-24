@@ -29,7 +29,7 @@ extension ForEach where Data == Range<Int>, ID == Int {
 
 extension ForEach: ViewList {
     func makeNodes() -> [any LayoutNode] {
-        data.flatMap { LibTUI.makeNodes(content($0)) }
+        data.flatMap { element in LibTUI.makeNodes(content(element), at: .id(AnyHashable(element[keyPath: id]))) }
     }
 }
 
@@ -79,7 +79,9 @@ public struct GeometryReader<Content: View>: View {
 
 extension GeometryReader: PrimitiveView {
     func makeNode() -> any LayoutNode {
-        GeometryNode { size in LibTUI.makeNode(content(size)) }
+        let graph = ViewGraph.building
+        let context = graph.context
+        return GeometryNode { size in graph.restoring(context) { LibTUI.makeNode(content(size)) } }
     }
 }
 
@@ -122,7 +124,9 @@ public struct WidthReader<Content: View>: View {
 
 extension WidthReader: PrimitiveView {
     func makeNode() -> any LayoutNode {
-        WidthNode { width in LibTUI.makeNode(content(width)) }
+        let graph = ViewGraph.building
+        let context = graph.context
+        return WidthNode { width in graph.restoring(context) { LibTUI.makeNode(content(width)) } }
     }
 }
 

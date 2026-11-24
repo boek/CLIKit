@@ -1,21 +1,21 @@
 import CLIKit
 
-/// The smallest useful program: a number you change with keys, and a timer that counts on its own.
+/// The smallest useful app: a number you change with keys, and a timer that counts on its own.
 ///
 ///     swift run Counter
 @main
-struct Counter: MainProgram {
+struct Counter: App {
     static let configuration = CommandConfiguration(abstract: "Count up and down with the arrow keys.")
 
-    struct Model {
-        var count = 0
-        var isCounting = false
+    var body: some Scene {
+        Window { CounterView() }
     }
+}
 
-    enum Message: Sendable {
-        case key(Key)
-        case tick
-    }
+struct CounterView: View {
+    @State private var count = 0
+    @State private var isCounting = false
+    @Environment(\.quit) private var quit
 
     enum Keys {
         static let up = KeyBinding(.up, .character("+"), help: "↑/+", "up")
@@ -25,37 +25,12 @@ struct Counter: MainProgram {
         static let quit = KeyBinding(.character("q"), .ctrl("c"), help: "q", "quit")
     }
 
-    var subscriptions: [Subscription<Message>] { [.keys(Message.key)] }
-
-    func initialize() -> (Model, Command<Message>?) {
-        (Model(), nil)
-    }
-
-    func update(_ model: inout Model, _ message: Message) -> Command<Message>? {
-        switch message {
-        case .key(Keys.up): model.count += 1
-        case .key(Keys.down): model.count -= 1
-        case .key(Keys.reset): model.count = 0
-        case .key(Keys.toggle):
-            model.isCounting.toggle()
-            return model.isCounting ? tick : nil
-        case .key(Keys.quit): return .quit
-        case .key: break
-        case .tick:
-            // Each tick schedules the next while counting is on.
-            guard model.isCounting else { break }
-            model.count += 1
-            return tick
-        }
-        return nil
-    }
-
-    func view(_ model: Model) -> some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack {
                 Text("Count: ")
-                Text("\(model.count)").bold().foregroundColor(.ansi256(204))
-                if model.isCounting {
+                Text("\(count)").bold().foregroundColor(.ansi256(204))
+                if isCounting {
                     Text("  counting…").faint()
                 }
             }
@@ -63,6 +38,19 @@ struct Counter: MainProgram {
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 1)
+        .onKeyPress(Keys.up) { count += 1 }
+        .onKeyPress(Keys.down) { count -= 1 }
+        .onKeyPress(Keys.reset) { count = 0 }
+        .onKeyPress(Keys.toggle) { isCounting.toggle() }
+        .onKeyPress(Keys.quit) { quit() }
+        // Restarts whenever counting turns on or off, cancelling the run before.
+        .task(id: isCounting) {
+            guard isCounting else { return }
+            while true {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                count += 1
+            }
+        }
     }
 
     static let help: Help = {
@@ -70,8 +58,4 @@ struct Counter: MainProgram {
         help.descriptionStyle = Style().faint()
         return help
     }()
-
-    private var tick: Command<Message> {
-        .tick(.milliseconds(250)) { _ in .tick }
-    }
 }

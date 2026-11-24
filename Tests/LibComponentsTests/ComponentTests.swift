@@ -18,12 +18,12 @@ private func press(_ input: inout TextInput, _ keys: Key...) -> Bool {
 }
 
 @discardableResult
-private func press<Item>(_ list: inout List<Item>, _ keys: Key...) -> Bool {
+private func press<Item>(_ list: inout ListState<Item>, _ keys: Key...) -> Bool {
     keys.reduce(true) { used, key in list.handle(key) && used }
 }
 
 @discardableResult
-private func press(_ viewport: inout Viewport, _ keys: Key...) -> Bool {
+private func press(_ viewport: inout ViewportState, _ keys: Key...) -> Bool {
     keys.reduce(true) { used, key in viewport.handle(key) && used }
 }
 
@@ -176,7 +176,7 @@ private func plain(_ text: String) -> String {
 // MARK: List
 
 @Test func listMovesTheSelectionWithinItsItems() {
-    var list = List(["a", "b", "c", "d", "e"], height: 2)
+    var list = ListState(["a", "b", "c", "d", "e"], height: 2)
     #expect(list.selectedItem == "a")
     #expect(press(&list, .down, .character("j")))
     #expect(list.selection == 2)
@@ -197,7 +197,7 @@ private func plain(_ text: String) -> String {
 }
 
 @Test func listShowsAWindowAroundTheSelection() {
-    var list = List(Array(0..<30), height: 10)
+    var list = ListState(Array(0..<30), height: 10)
     #expect(list.visibleRange == 0..<10)
     list.selection = 15
     #expect(list.visibleRange == 10..<20)
@@ -210,14 +210,13 @@ private func plain(_ text: String) -> String {
     list.height = nil
     #expect(list.visibleRange == 0..<30, "No height shows everything")
 
-    var short = List(["a", "b", "c"], height: 10)
-    #expect(short.view { item, isSelected in (isSelected ? "> " : "  ") + item }.render() == "> a\n  b\n  c")
-    short.height = 2
-    #expect(short.view { item, index, _ in "\(index)\(item)" }.render() == "0a\n1b")
+    let short = ["a", "b", "c"]
+    #expect(List(short, selection: .constant(0), height: 10) { item, isSelected in (isSelected ? "> " : "  ") + item }.render() == "> a\n  b\n  c")
+    #expect(List(short, selection: .constant(0), height: 2) { item, index, _ in "\(index)\(item)" }.render() == "0a\n1b")
 }
 
 @Test func listKeysCanBeChanged() {
-    var list = List(["a", "b"])
+    var list = ListState(["a", "b"])
     list.keys.down = KeyBinding(.tab, help: "tab", "next")
     #expect(!press(&list, .down))
     #expect(press(&list, .tab))
@@ -227,7 +226,7 @@ private func plain(_ text: String) -> String {
 // MARK: Viewport
 
 @Test func viewportScrollsThroughContent() {
-    var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"), height: 3)
+    var viewport = ViewportState((1...10).map(String.init).joined(separator: "\n"), height: 3)
     #expect(viewport.view().render() == "1\n2\n3")
     #expect(viewport.isAtTop && !viewport.isAtBottom)
 
@@ -247,7 +246,7 @@ private func plain(_ text: String) -> String {
 }
 
 @Test func viewportFitsItsHeight() {
-    var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"), height: 3)
+    var viewport = ViewportState((1...10).map(String.init).joined(separator: "\n"), height: 3)
     viewport.scrollToBottom()
     #expect(viewport.view().render() == "8 \n9 \n10")
     viewport.height = 5
@@ -279,65 +278,109 @@ private func plain(_ text: String) -> String {
     }
     #expect(row.render(width: 20) == "[menu] x one   x two", "Help fits the room its stack leaves it")
 
-    let list = List(["a", "b"])
-    let bordered = list.view { item, isSelected in Text(item).bold(isSelected) }.border(.ascii)
+    let bordered = List(["a", "b"], selection: .constant(0)) { item, isSelected in Text(item).bold(isSelected) }.border(.ascii)
     #expect(plain(bordered.render()) == "+-+\n|a|\n|b|\n+-+", "Lists take view modifiers")
 }
 
 @Test func viewportPadsAndClips() {
-    let viewport = Viewport("a long line\nb", height: 3)
+    let viewport = ViewportState("a long line\nb", height: 3)
     #expect(viewport.view().render(width: 4) == "a lo\nb   \n    ", "Long lines are clipped, not wrapped")
     #expect(viewport.scrollFraction == 1, "Content that fits is all visible")
 }
 
-// MARK: Mouse regions
+// MARK: Component views
 
-/// A click at a cell of `view` as drawn, with the regions the runtime would fill in.
-private func click(_ view: some View, column: Int, row: Int) -> MouseEvent {
-    let regions = view.renderWithRegions().regions.ids(atColumn: column, row: row)
-    return MouseEvent(.press, .left, column: column, row: row, regions: regions)
+/// Draws frames of a view in one graph and delivers input to it, as a running app does.
+@MainActor
+private final class Host {
+    let graph = ViewGraph()
+    var regions: [Region] = []
+
+    func draw(_ view: some View, width: Int? = nil) -> String {
+        let frame = graph.frame { view.renderWithRegionsInFrame(width: width) }
+        regions = frame.regions
+        return frame.text
+    }
+
+    func press(_ keys: Key...) {
+        for key in keys { graph.dispatch(key) }
+    }
+
+    func click(column: Int, row: Int) {
+        graph.dispatch(MouseEvent(.press, .left, column: column, row: row, regions: regions.ids(atColumn: column, row: row)))
+    }
 }
 
-@Test func listsFindTheItemUnderThePointerAfterScrolling() {
-    var list = List((0..<10).map { "item \($0)" }, height: 3)
-    list.selection = 5
-    #expect(list.visibleRange == 4..<7)
+/// Owns a binding's value for a test.
+@MainActor
+private final class Bound<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+    var binding: Binding<Value> { Binding(get: { self.value }, set: { self.value = $0 }) }
+}
+
+@Test func textFieldsEditTheirBindingWhileFocused() {
+    let host = Host()
+    let text = Bound("ab")
+    let view = TextField("Name", text: text.binding, prompt: "> ").textFieldStyle(TextFieldStyle(cursor: Style()))
+    _ = host.draw(view)
+    host.press(.character("c"), .left, .character("x"))
+    #expect(text.value == "abxc")
+    host.press(.enter)
+    #expect(text.value == "abxc", "Keys the field doesn't use go on")
+    #expect(plain(host.draw(view)) == "> abxc")
+
+    text.value = "new"
+    host.press(.character("!"))
+    #expect(text.value == "new!", "Text changed from outside moves the cursor to the end")
+}
+
+@Test func onlyTheFocusedTextFieldTypes() {
+    let host = Host()
+    let first = Bound("")
+    let second = Bound("")
+    let view = VStack {
+        TextField(text: first.binding)
+        TextField(text: second.binding)
+    }
+    _ = host.draw(view)
+    host.press(.character("a"), .tab, .character("b"))
+    #expect(first.value == "a")
+    #expect(second.value == "b")
+}
+
+@Test func listsMoveTheirSelectionWithKeysAndClicks() {
+    let host = Host()
+    let selection = Bound(0)
     let view = VStack(alignment: .leading) {
         Text("heading")
-        list.view { item, _ in Text(item) }
+        List((0..<10).map { "item \($0)" }, selection: selection.binding, height: 3) { item, _ in Text(item) }
     }
-    #expect(list.index(at: click(view, column: 0, row: 2)) == 5)
-    #expect(list.index(at: click(view, column: 0, row: 3)) == 6)
-    #expect(list.index(at: click(view, column: 0, row: 0)) == nil, "The heading isn't a row")
+    _ = host.draw(view)
+    host.press(.down, .down, .down, .down, .down)
+    #expect(selection.value == 5)
+    _ = host.draw(view)
+    host.click(column: 0, row: 3)
+    #expect(selection.value == 6, "Rows stay matched to their items after scrolling")
+    host.click(column: 0, row: 0)
+    #expect(selection.value == 6, "The heading isn't a row")
 }
 
-@Test func rowsSpanTheListsWidthAndBelongToTheirOwnList() {
-    let left = List(["a", "long item"])
-    let right = List(["x", "y"])
-    let view = HStack(alignment: .top, spacing: 1) {
-        left.view { item, _ in Text(item) }
-        right.view { item, _ in Text(item) }
-    }
-    #expect(left.index(at: click(view, column: 5, row: 0)) == 0, "Past the end of a short row, still in the list")
-    #expect(right.index(at: click(view, column: 5, row: 0)) == nil)
-    #expect(right.index(at: click(view, column: 10, row: 1)) == 1)
-    #expect(left.index(at: click(view, column: 10, row: 1)) == nil)
-    #expect(List(["a"], id: "results") == List(["a"], id: "results"), "Lists given the same id are equal")
-    #expect(List(["a"]) != List(["a"]), "Each new list has its own identity")
-}
-
-@Test func viewportsFindTheLineUnderThePointer() {
-    var viewport = Viewport((1...20).map { "line \($0)" }.joined(separator: "\n"), height: 4)
-    viewport.scroll(by: 10)
-    let view = viewport.view()
-    #expect(viewport.line(at: click(view, column: 2, row: 0)) == 10)
-    #expect(viewport.line(at: click(view, column: 2, row: 3)) == 13)
+@Test func viewportsScrollTheirState() {
+    let host = Host()
+    let state = Bound(ViewportState((1...10).map(String.init).joined(separator: "\n"), height: 3))
+    let view = Viewport(state.binding)
+    #expect(host.draw(view) == "1\n2\n3")
+    host.press(.down)
+    #expect(state.value.firstVisibleLine == 1)
+    host.graph.dispatch(MouseEvent(.press, .wheelDown, column: 0, row: 0, regions: host.regions.ids(atColumn: 0, row: 0)))
+    #expect(state.value.firstVisibleLine == 4)
 }
 
 // MARK: Growing viewports
 
 @Test func appendedLinesFollowTheTailWhenAtTheBottom() {
-    var viewport = Viewport(height: 2)
+    var viewport = ViewportState(height: 2)
     viewport.append("one")
     viewport.append(contentsOf: ["two", "three\nfour"])
     #expect(viewport.lines == ["one", "two", "three", "four"], "Line breaks in an appended line split it")
@@ -354,7 +397,7 @@ private func click(_ view: some View, column: Int, row: Int) -> MouseEvent {
 }
 
 @Test func maximumLinesDropTheOldestAndKeepTheViewSteady() {
-    var viewport = Viewport(height: 2)
+    var viewport = ViewportState(height: 2)
     viewport.maximumLines = 4
     viewport.append(contentsOf: (1...6).map { "line \($0)" })
     #expect(viewport.lines == ["line 3", "line 4", "line 5", "line 6"])

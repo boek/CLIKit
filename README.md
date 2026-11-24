@@ -1,7 +1,7 @@
 # CLIKit
 
-Swift libraries for writing interactive terminal programs, in the style of
-[Bubble Tea](https://github.com/charmbracelet/bubbletea) with SwiftUI-style views.
+Swift libraries for writing interactive terminal apps the way you write SwiftUI apps: an `App`
+with a `Window`, views with `@State`, and behavior from modifiers like `.onKeyPress` and `.task`.
 
 ```swift
 .package(path: "../CLIKit"),  // or a git URL once it has its own repository
@@ -25,48 +25,49 @@ import `CLIKit`.
 | Module | Purpose |
 |---|---|
 | **LibTerminal** | Raw input, decoding keys, pastes, mouse events, and terminal replies; colors and color profiles; kitty graphics and half-block images. |
-| **LibCLI** | The runtime: `Program` (model, update, view), commands, subscriptions, rendering, terminal queries, and `MainProgram` for `@main`, with command-line arguments from [ArgumentParser](https://github.com/apple/swift-argument-parser). Re-exports ArgumentParser. |
-| **LibTUI** | SwiftUI-style views: `View`, `@ViewBuilder`, `Text`, `VStack`/`HStack`, `Spacer`, `ForEach`, `GeometryReader`, and modifiers like `.padding`, `.frame`, `.border`, `.bold`. |
+| **LibCLI** | Apps and the runtime: `App` for `@main`, with command-line arguments from [ArgumentParser](https://github.com/apple/swift-argument-parser); `Window` and scene modifiers; rendering; and environment actions such as `quit`, `exit`, and `terminal`. Re-exports ArgumentParser. |
+| **LibTUI** | SwiftUI-style views and data flow: `View`, `@ViewBuilder`, `@State`, `@Binding`, `@Environment`, `@FocusState`, `Text`, stacks, `ForEach`, `GeometryReader`; layout modifiers like `.padding` and `.frame`; and event and lifecycle modifiers like `.onKeyPress`, `.onTapGesture`, `.focusable`, and `.task`. |
 | **LibStyle** | `Style` for colors, padding, borders, sizing, and alignment; `Layout` for joining blocks; `TextBlock` for measuring and wrapping. |
-| **LibComponents** | `TextInput`, `List`, `Viewport`, `KeyBinding`, and `Help`. |
-| **LibCLITesting** | `TestTerminal` for driving programs in tests, `Screen` for checking what's on it, and `Snapshots`. |
+| **LibComponents** | `TextField`, `List`, `Viewport`, `KeyBinding`, `Keymap`, and `Help`. |
+| **LibCLITesting** | `TestTerminal` for driving apps in tests, `Screen` for checking what's on it, and `Snapshots`. |
 
 ```swift
 import CLIKit
 
 @main
-struct Counter: MainProgram {
-    var subscriptions: [Subscription<Key>] { [.keys { $0 }] }
-
-    func initialize() -> (Int, Command<Key>?) { (0, nil) }
-
-    func update(_ count: inout Int, _ key: Key) -> Command<Key>? {
-        switch key {
-        case .up: count += 1
-        case .down: count -= 1
-        case .character("q"): return .quit
-        default: break
-        }
-        return nil
+struct Counter: App {
+    var body: some Scene {
+        Window { CounterView() }
     }
+}
 
-    func view(_ count: Int) -> some View {
+struct CounterView: View {
+    @State private var count = 0
+    @Environment(\.quit) private var quit
+
+    var body: some View {
         VStack(alignment: .leading) {
             Text("Count: ") + Text("\(count)").bold()
             Text("↑/↓ to change, q to quit").faint()
         }
+        .onKeyPress(.up) { count += 1 }
+        .onKeyPress(.down) { count -= 1 }
+        .onKeyPress(.character("q")) { quit() }
     }
 }
 ```
 
+Coming from CLIKit 1.0's `Program`, `Command`, and `Subscription`? See *Migrating from CLIKit 1.0*
+in LibCLI's documentation.
+
 ### Examples
 
-`Examples/` has small programs built only on the libraries:
+`Examples/` has small apps built only on the libraries:
 
 ```sh
-swift run Counter                       # Program basics, timers, help
+swift run Counter                       # state, key handlers, a timer task, help
 swift run Picker Swift Rust Go Zig      # an inline picker: filtering, lists, the mouse, printing the result
-swift run Pager README.md               # a pager: Viewport, borders, layout derived from the window
+swift run Pager README.md               # a pager: full screen, Viewport, reading a file in a task
 ```
 
 ### Documentation

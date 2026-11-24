@@ -1,6 +1,6 @@
 public import LibStyle
-public import LibTerminal
-public import LibTUI
+package import LibTerminal
+package import LibTUI
 
 /// A single-line text field with a cursor and the usual editing keys:
 ///
@@ -16,27 +16,27 @@ public import LibTUI
 /// Other printable keys are typed. When the text is wider than the view, it scrolls to keep the
 /// cursor in sight.
 ///
-/// Keep the field in your model and forward keys to ``handle(_:)``; it returns false for keys it
-/// doesn't use, such as enter or escape, so you can act on them.
-public struct TextInput: Hashable, Sendable {
+/// The editing state behind a ``TextField``: the text, the cursor, and how keys change them.
+/// ``handle(_:)`` returns false for keys it doesn't use, such as enter or escape.
+package struct TextInput: Hashable, Sendable {
     private var characters: [Character]
     /// The cursor's position, as a character offset from 0 to the text's length.
-    public private(set) var cursor: Int
+    package private(set) var cursor: Int
 
-    public var prompt: String
+    package var prompt: String
     /// Shown, dimmed, when the field is empty.
-    public var placeholder: String
+    package var placeholder: String
     /// The most characters the field accepts.
-    public var characterLimit: Int?
+    package var characterLimit: Int?
     /// Unfocused fields ignore keys and hide the cursor.
-    public var isFocused = true
+    package var isFocused = true
 
-    public var promptStyle = Style()
-    public var textStyle = Style()
-    public var placeholderStyle = Style().faint()
-    public var cursorStyle = Style().reverse()
+    package var promptStyle = Style()
+    package var textStyle = Style()
+    package var placeholderStyle = Style().faint()
+    package var cursorStyle = Style().reverse()
 
-    public init(text: String = "", placeholder: String = "", prompt: String = "") {
+    package init(text: String = "", placeholder: String = "", prompt: String = "") {
         characters = Array(text)
         cursor = characters.count
         self.placeholder = placeholder
@@ -44,7 +44,7 @@ public struct TextInput: Hashable, Sendable {
     }
 
     /// The field's text. Setting it moves the cursor to the end.
-    public var text: String {
+    package var text: String {
         get { String(characters) }
         set {
             characters = Array(newValue)
@@ -53,21 +53,21 @@ public struct TextInput: Hashable, Sendable {
         }
     }
 
-    public var isEmpty: Bool { characters.isEmpty }
+    package var isEmpty: Bool { characters.isEmpty }
 
-    public mutating func moveCursor(to offset: Int) {
+    package mutating func moveCursor(to offset: Int) {
         cursor = min(max(0, offset), characters.count)
     }
 
     /// Inserts text at the cursor, such as a paste, up to the character limit.
-    public mutating func insert(_ string: String) {
+    package mutating func insert(_ string: String) {
         var new = Array(string.filter { !$0.isNewline })
         if let characterLimit { new = Array(new.prefix(max(0, characterLimit - characters.count))) }
         characters.insert(contentsOf: new, at: cursor)
         cursor += new.count
     }
 
-    public mutating func handle(_ key: Key) -> Bool {
+    package mutating func handle(_ key: Key) -> Bool {
         guard isFocused else { return false }
         switch key {
         case .left, .ctrl("b"): moveCursor(to: cursor - 1)
@@ -93,13 +93,15 @@ public struct TextInput: Hashable, Sendable {
         return true
     }
 
-    /// The prompt and text, on one line. When the text is wider than the view is offered, it scrolls
-    /// to keep the cursor in sight; give the field a width with `.frame(width:)`.
-    public func view() -> some View {
+    /// The field drawn as a view, as a ``TextField`` draws it.
+    @MainActor
+    package func view() -> some View {
         WidthReader { width in line(width: width) }
     }
 
-    private func line(width: Int?) -> String {
+    /// The prompt and text, on one line, for a view offered `width`. When the text is wider, it
+    /// scrolls to keep the cursor in sight.
+    func line(width: Int?) -> String {
         let width = width.map { max(0, $0 - ANSI.displayWidth(prompt)) }
         let field = characters.isEmpty && !placeholder.isEmpty ? placeholderView(width: width) : textView(width: width)
         return (prompt.isEmpty ? "" : promptStyle(prompt)) + field

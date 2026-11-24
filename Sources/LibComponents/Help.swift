@@ -22,6 +22,7 @@ public struct Help: Hashable, Sendable {
 
     /// The enabled bindings that have help, in order, followed by `pinned`. When they're wider than
     /// the view is offered, bindings are dropped from the end of `bindings`; pinned ones always stay.
+    @MainActor
     public func view(_ bindings: [KeyBinding], pinned: [KeyBinding] = []) -> some View {
         WidthReader { width in line(bindings, pinned: pinned, width: width) }
     }

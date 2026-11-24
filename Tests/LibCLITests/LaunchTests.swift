@@ -5,42 +5,48 @@ import LibTerminal
 import Testing
 
 /// Quits right away, or ends another way depending on its arguments.
-private struct Launched: MainProgram {
-    struct Failure: Error, CustomStringConvertible {
-        var description: String { "setup failed" }
-    }
-
+private struct Launched: App {
     @Argument var words: [String] = []
     @Flag var done = false
     @Flag var bad = false
-    @Flag var fail = false
     @Flag var interrupt = false
 
-    var text: String { interrupt ? "interrupt" : words.joined(separator: " ") }
-
-    func initialize() -> (String, Command<Never>?) {
-        if done { return (text, .exit(0, message: "nothing to do")) }
-        if bad { return (text, .exit(64, message: "bad option")) }
-        if fail { return (text, nil) }
-        return (text, interrupt ? .interrupt : .quit)
+    var body: some Scene {
+        Window { Ending(text: interrupt ? "interrupt" : words.joined(separator: " "), done: done, bad: bad, interrupt: interrupt) }
+            .framesPerSecond(0)
+            .handlesSignals(false)
     }
+}
 
-    /// With `--fail`, a source of messages fails, as a runtime error.
-    var subscriptions: [Subscription<Never>] {
-        fail ? [Subscription { _ in throw Failure() }] : []
+private struct Ending: View {
+    let text: String
+    let done: Bool
+    let bad: Bool
+    let interrupt: Bool
+    @Environment(\.quit) private var quit
+    @Environment(\.exit) private var exit
+    @Environment(\.interrupt) private var interruptAction
+
+    var body: some View {
+        text.task {
+            if done {
+                exit(0, message: "nothing to do")
+            } else if bad {
+                exit(64, message: "bad option")
+            } else if interrupt {
+                interruptAction()
+            } else {
+                quit()
+            }
+        }
     }
-
-    func update(_ model: inout String, _ message: Never) -> Command<Never>? {}
-    func view(_ model: String) -> String { model }
-
-    var options: ProgramOptions { ProgramOptions(framesPerSecond: 0, handlesSignals: false) }
 }
 
 private func launch(_ arguments: [String]) async -> (status: Int32, stdout: String, stderr: String) {
     await launch(Launched.self, arguments)
 }
 
-private func launch<P: MainProgram>(_ type: P.Type, _ arguments: [String]) async -> (status: Int32, stdout: String, stderr: String) {
+private func launch<A: App>(_ type: A.Type, _ arguments: [String]) async -> (status: Int32, stdout: String, stderr: String) {
     let fake = TestTerminal()
     let errors = Locked(Data())
     let terminal = Terminal(
@@ -48,11 +54,11 @@ private func launch<P: MainProgram>(_ type: P.Type, _ arguments: [String]) async
         stdout: fake.terminal.stdout,
         stderr: .init(isTTY: false) { data in errors.withLock { $0.append(data) } }
     )
-    let status = await P.launch(arguments: arguments, terminal: terminal)
+    let status = await A.launch(arguments: arguments, terminal: terminal)
     return (status, fake.text, String(decoding: errors.current, as: UTF8.self))
 }
 
-@Test func launchRunsTheProgramAndExitsZero() async {
+@Test func launchRunsTheAppAndExitsZero() async {
     let result = await launch(["hello", "world"])
 
     #expect(result.status == 0)
@@ -75,7 +81,7 @@ private func launch<P: MainProgram>(_ type: P.Type, _ arguments: [String]) async
     #expect(result.stderr.contains("Unknown option '--nope'"))
 }
 
-@Test func exitCommandsEndWithTheirStatusAndMessage() async {
+@Test func exitActionsEndWithTheirStatusAndMessage() async {
     let done = await launch(["--done"])
     #expect(done.status == 0)
     #expect(done.stdout.hasSuffix("nothing to do\n"), "The message follows the final frame")
@@ -87,18 +93,14 @@ private func launch<P: MainProgram>(_ type: P.Type, _ arguments: [String]) async
     #expect(bad.stderr == "bad option\n")
 }
 
-@Test func launchReportsErrorsAndInterrupts() async {
-    let failure = await launch(["--fail"])
-    #expect(failure.status == 1)
-    #expect(failure.stderr == "Error: setup failed\n", "Other errors are printed as ArgumentParser does and exit with 1")
-
+@Test func interruptsExitWith130() async {
     #expect(await launch(["--interrupt"]).status == 130)
 }
 
 // MARK: Commands
 
-/// A program with a name, description, and subcommands: another program and a plain command.
-private struct Tool: MainProgram {
+/// An app with a name, description, and subcommands: another app and a plain command.
+private struct Tool: App {
     static let configuration = CommandConfiguration(
         commandName: "tool",
         abstract: "Does things interactively.",
@@ -108,19 +110,21 @@ private struct Tool: MainProgram {
 
     @Flag var verbose = false
 
-    func initialize() -> (String, Command<Never>?) { (verbose ? "tool, verbosely" : "tool", .quit) }
-    func update(_ model: inout String, _ message: Never) -> Command<Never>? {}
-    func view(_ model: String) -> String { model }
-    var options: ProgramOptions { ProgramOptions(framesPerSecond: 0, handlesSignals: false) }
+    var body: some Scene {
+        Window { Ending(text: verbose ? "tool, verbosely" : "tool", done: false, bad: false, interrupt: false) }
+            .framesPerSecond(0)
+            .handlesSignals(false)
+    }
 }
 
-private struct Child: MainProgram {
+private struct Child: App {
     static let configuration = CommandConfiguration(abstract: "Another interface.")
 
-    func initialize() -> (String, Command<Never>?) { ("child", .quit) }
-    func update(_ model: inout String, _ message: Never) -> Command<Never>? {}
-    func view(_ model: String) -> String { model }
-    var options: ProgramOptions { ProgramOptions(framesPerSecond: 0, handlesSignals: false) }
+    var body: some Scene {
+        Window { Ending(text: "child", done: false, bad: false, interrupt: false) }
+            .framesPerSecond(0)
+            .handlesSignals(false)
+    }
 }
 
 private struct Plain: AsyncParsableCommand {
@@ -138,14 +142,14 @@ private struct Plain: AsyncParsableCommand {
     #expect(help.stdout.contains("child") && help.stdout.contains("plain"), "Subcommands are listed")
 }
 
-@Test func subcommandsRunTheProgramOrCommandTheyName() async {
+@Test func subcommandsRunTheAppOrCommandTheyName() async {
     let tool = await launch(Tool.self, ["--verbose"])
     #expect(tool.status == 0)
-    #expect(Screen(tool.stdout).visibleLines == ["tool, verbosely"], "With no subcommand, the program itself runs")
+    #expect(Screen(tool.stdout).visibleLines == ["tool, verbosely"], "With no subcommand, the app itself runs")
 
     let child = await launch(Tool.self, ["child"])
     #expect(child.status == 0)
-    #expect(Screen(child.stdout).visibleLines == ["child"], "A program subcommand runs on the same terminal")
+    #expect(Screen(child.stdout).visibleLines == ["child"], "An app subcommand runs on the same terminal")
 
     #expect(await launch(Tool.self, ["plain"]).status == 3, "A plain subcommand runs as a command")
 }

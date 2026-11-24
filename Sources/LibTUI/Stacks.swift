@@ -257,8 +257,8 @@ extension View {
     /// the result is the size of this view, and `content` is offered that size.
     ///
     ///     screen.overlay(alignment: .bottom) {
-    ///         if model.console.isOpen {
-    ///             ConsoleView(model.console).frame(height: 10).background(.black)
+    ///         if isConsoleOpen {
+    ///             ConsoleView().frame(height: 10).background(.black)
     ///         }
     ///     }
     ///
@@ -276,13 +276,13 @@ struct OverlayView<Base: View, Overlay: View>: View, PrimitiveView {
     let alignment: Alignment
 
     func makeNode() -> any LayoutNode {
-        let layers = makeNodes(overlay)
+        let layers = makeNodes(overlay, at: .index(1))
         let layer: [any LayoutNode] = switch layers.count {
         case 0: []
         case 1: layers
         default: [StackNode(axis: .vertical, alignment: .center, spacing: 0, children: layers)]
         }
-        return LayerNode(base: LibTUI.makeNode(base), layers: layer, alignment: alignment)
+        return LayerNode(base: LibTUI.makeNode(base, at: .index(0)), layers: layer, alignment: alignment)
     }
 }
 

@@ -57,7 +57,7 @@ public struct MouseEvent: Hashable, Sendable {
 
     /// The innermost region under the pointer whose tag is a `T`, for tags that carry a value:
     ///
-    ///     if let tab = event.region(Tab.self) { model.tab = tab }
+    ///     if let tab = event.region(Tab.self) { selectedTab = tab }
     public func region<T: Hashable & Sendable>(_ type: T.Type) -> T? {
         regions.lazy.compactMap { $0.value as? T }.first
     }

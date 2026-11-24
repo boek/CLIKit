@@ -1,84 +1,99 @@
 # Handling Input
 
-Keys, pastes, the mouse, focus, and asking the terminal questions.
+Keys, focus, pastes, the mouse, and asking the terminal questions.
 
 ## Keys
 
 When the terminal is interactive, the runtime reads input in raw mode, so every key arrives as a
-``Key`` through ``Subscription/keys(_:)``, including Ctrl-C as `.ctrl("c")`. A program without a key
-subscription is interrupted by Ctrl-C so it can't trap the user.
-
-Match keys directly, or describe them once with `KeyBinding` from LibComponents, which also
-provides the help text for a key hint bar:
+``Key``, including Ctrl-C as `.ctrl("c")`. Views handle keys with `onKeyPress`:
 
 ```swift
-enum Keys {
-    static let quit = KeyBinding(.character("q"), .ctrl("c"), help: "q", "quit")
+.onKeyPress(.up) { selection -= 1 }
+.onKeyPress(Keys.quit) { quit() }          // a KeyBinding from LibComponents
+.onKeyPress { key in                         // every key; return .ignored for the rest
+    guard let character = key.character else { return .ignored }
+    typed.unicodeScalars.append(character)
+    return .handled
 }
+```
 
-switch key {
-case Keys.quit: return .quit
-default: break
-}
+A key goes first to the focused view and the views around it, innermost first, then to every other
+handler, innermost first, until one returns `.handled`. Ctrl-C that no handler uses interrupts the
+app, so it can't trap the user.
+
+Describe keys once with `KeyBinding` from LibComponents, which also provides the help text for a key
+hint bar, and `Keymap` to drive both handling and help from one table.
+
+## Focus
+
+`.focusable()` lets a view take focus. Handlers inside a focusable view only get keys while it has
+focus, so two text fields don't both type. Tab and Shift-Tab move focus in the order views are
+declared, and the first focusable view has focus when nothing else does. Inside, `isFocused` from the
+environment says whether it's focused.
+
+`@FocusState` reads and moves focus from code:
+
+```swift
+enum Field { case name, email }
+@FocusState private var field: Field?
+
+TextField("Name", text: $name).focused($field, equals: .name)
+TextField("Email", text: $email).focused($field, equals: .email)
+    .onKeyPress(.enter) { field = .name }
 ```
 
 ## Pastes
 
-With ``ProgramOptions/bracketedPaste`` on, which is the default, a paste arrives whole through
-``Subscription/paste(_:)`` instead of as a key press per character. That keeps a pasted newline from
-submitting a form, and lets you insert the text in one step. Programs without a paste subscription
-receive pastes as key presses, as if they'd been typed.
+With bracketed paste on, which is the default, a paste arrives whole at `onPaste` instead of as a
+key press per character. That keeps a pasted newline from submitting a form. Without a paste
+handler, pastes arrive as key presses, as if they'd been typed.
 
 ## The mouse
 
-Set ``ProgramOptions/mouse`` to ``MouseTracking/clicks``, ``MouseTracking/drags``, or
-``MouseTracking/allMotion`` to receive `MouseEvent`s through ``Subscription/mouse(_:)``, and change it
-while running with ``Command/setMouseTracking(_:)``. Rows and columns count from 0 at the top left.
+Turn the mouse on for a scene with ``Scene/mouseTracking(_:)`` and ``MouseTracking/clicks``,
+``MouseTracking/drags``, or ``MouseTracking/allMotion``, or while running with
+``TerminalActions/setMouseTracking(_:)``. Then:
 
-To find what was clicked, tag views with `mouseRegion(_:)`. In the alternate screen, the runtime
-fills in each event's `regions` with the tags under the pointer in the frame last drawn, innermost
-first, so clicks always match the screen:
+- `onTapGesture` runs when the view is clicked.
+- `onMouse` gets every event over the view.
+- `onMouse(.window)` gets every event anywhere, with rows and columns counted from 0 at the top
+  left of the terminal.
 
-```swift
-Text(" Results ").mouseRegion(Tab.results)
-...
-case .mouse(let event) where event.action == .press:
-    if let tab = event.region(Tab.self) { model.tab = tab }
-    if let index = model.results.index(at: event) { model.results.selection = index }
-```
+Views find out what's under the pointer from where they were drawn in the last frame, innermost
+first, and a view drawn on top, such as an `overlay`, hides the views beneath it. That works in the
+full screen presentation. Inline, the runtime can't tell which screen row the view starts on, so
+only `.window` handlers get events; work out positions from the layout.
 
-LibComponents' `List` and `Viewport` tag their own rows. A view drawn on top, such as an `overlay`,
-hides the regions beneath it. Inline, the runtime can't tell which screen row the view starts on,
-so events have no regions; work out positions from the layout instead.
-
-While a program tracks the mouse, the terminal stops selecting text with it; most terminals still
+While an app tracks the mouse, the terminal stops selecting text with it; most terminals still
 select with Shift (or Option) held.
 
-## Focus
+## Window focus
 
-With ``ProgramOptions/reportsFocus`` on, ``Subscription/focus(_:)`` delivers true when the terminal
-window gains focus and false when it loses it, which is useful for pausing animations or refreshing
-data when the user comes back.
+With ``Scene/reportsFocus(_:)``, the environment's `isWindowFocused` says whether the terminal
+window has focus, which is useful for pausing animations or refreshing data when the user comes back.
 
 ## Asking the terminal
 
-``Command/query(_:timeout:_:)`` asks the terminal a question and delivers a message made from its
-answer, or from nil if it doesn't support the question:
+``TerminalActions/query(_:timeout:)`` asks the terminal a question and returns its answer, or nil if
+it doesn't support the question:
 
 ```swift
-.query(.kittyGraphics) { reply in
-    .graphicsSupport(reply == .kittyGraphics(imageID: TerminalQuery.kittyQueryImageID, message: "OK"))
+@Environment(\.terminal) private var terminal
+...
+.task {
+    let reply = await terminal.query(.kittyGraphics)
+    supportsImages = reply == .kittyGraphics(imageID: TerminalQuery.kittyQueryImageID, message: "OK")
 }
 ```
 
 Terminals silently ignore queries they don't understand. To tell "unsupported" from "slow", the
 runtime follows every query with a device attributes request, which nearly every terminal answers,
 and in order. When that answer arrives first, the query resolves as nil right away instead of
-waiting for the timeout. Queries still waiting when the program exits resolve as nil.
+waiting for the timeout. Queries still waiting when the app exits resolve as nil.
 
 Prefer asking over guessing from environment variables: multiplexers like tmux and Zellij pass the
 outer terminal's `TERM` through but don't support everything it does, and the terminal's own
 answer reflects what will actually work.
 
-All input modes the runtime turns on are turned off again when the program exits, including after an
+All input modes the runtime turns on are turned off again when the app exits, including after an
 error, so the shell gets ordinary input back.

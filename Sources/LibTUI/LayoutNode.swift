@@ -11,6 +11,7 @@ struct Proposal: Hashable {
 }
 
 /// The laid-out form of a view: it chooses a size for a proposal and draws itself at a size.
+@MainActor
 protocol LayoutNode {
     func size(for proposal: Proposal) -> CellSize
     /// Exactly `size.height` lines, each exactly `size.width` columns.
@@ -26,23 +27,45 @@ extension LayoutNode {
 }
 
 /// Built-in views that lay themselves out.
+@MainActor
 protocol PrimitiveView: View {
     func makeNode() -> any LayoutNode
 }
 
 /// Views that contribute any number of children to a stack, such as a builder block or `ForEach`.
+@MainActor
 protocol ViewList {
     func makeNodes() -> [any LayoutNode]
 }
 
-/// The nodes a view contributes to a container: none, one, or several.
+/// The nodes a view contributes to a container: none, one, or several. Each view adds its type to
+/// the path, so a view of a different type in the same place is a different view; views with a
+/// body have their dynamic properties, such as `@State`, connected first.
+@MainActor
 func makeNodes<V: View>(_ view: V) -> [any LayoutNode] {
-    if let list = view as? any ViewList { return list.makeNodes() }
-    if let primitive = view as? any PrimitiveView { return [CachedNode(primitive.makeNode())] }
-    return makeNodes(view.body)
+    let graph = ViewGraph.building
+    return graph.child(.type(ObjectIdentifier(V.self))) {
+        if let list = view as? any ViewList { return list.makeNodes() }
+        if let primitive = view as? any PrimitiveView { return [CachedNode(primitive.makeNode())] }
+        graph.install(view)
+        return makeNodes(view.body)
+    }
+}
+
+/// Builds a view at a position among its siblings.
+@MainActor
+func makeNodes<V: View>(_ view: V, at component: ViewPath.Component) -> [any LayoutNode] {
+    ViewGraph.building.child(component) { makeNodes(view) }
 }
 
 /// A view as a single node; several views stack vertically, as at the top of a SwiftUI window.
+@MainActor
+func makeNode<V: View>(_ view: V, at component: ViewPath.Component) -> any LayoutNode {
+    ViewGraph.building.child(component) { makeNode(view) }
+}
+
+/// A view as a single node; several views stack vertically, as at the top of a SwiftUI window.
+@MainActor
 func makeNode<V: View>(_ view: V) -> any LayoutNode {
     let nodes = makeNodes(view)
     switch nodes.count {
@@ -53,6 +76,7 @@ func makeNode<V: View>(_ view: V) -> any LayoutNode {
 }
 
 /// Remembers sizes for proposals, since stacks ask children several times while sharing out space.
+@MainActor
 final class CachedNode: LayoutNode {
     let node: any LayoutNode
     private var sizes: [Proposal: CellSize] = [:]

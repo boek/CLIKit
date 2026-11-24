@@ -8,7 +8,7 @@ import Testing
 @Test func counterCountsWithKeys() async throws {
     let terminal = TestTerminal()
 
-    let model = try await terminal.run(Counter()) { terminal in
+    try await terminal.run(Counter.self) { terminal in
         let start = try await terminal.waitFor(text: "Count: 0")
         #expect(try Snapshots().verify(start.text, named: "counter") == .matched)
         terminal.press(.up, .up, .character("+"), .down)
@@ -18,22 +18,26 @@ import Testing
         terminal.press(.character("q"))
     }
 
-    #expect(model.count == 0)
+    #expect(terminal.screen.contains("Count: 0"))
 }
 
 @Test func counterCountsOnItsOwn() async throws {
-    let model = try await TestTerminal().run(Counter()) { terminal in
+    let terminal = TestTerminal()
+    try await terminal.run(Counter.self) { terminal in
         terminal.press(.character(" "))
+        try await terminal.waitFor(text: "counting…")
         try await terminal.waitFor(text: "Count: 2")
-        terminal.press(.character(" "), .character("q"))
+        terminal.press(.character(" "))
+        try await terminal.waitFor("counting stops") { !$0.contains("counting…") }
+        terminal.press(.character("q"))
     }
-    #expect(!model.isCounting)
+    #expect(!terminal.screen.contains("counting…"))
 }
 
 @Test func pickerFiltersAndPrintsTheChoice() async throws {
     let terminal = TestTerminal()
 
-    let model = try await terminal.run(Picker.self) { terminal in
+    try await terminal.run(Picker.self) { terminal in
         try await terminal.waitFor(text: "Type to filter")
         terminal.type("ru")
         let filtered = try await terminal.waitFor("only Rust") { !$0.contains("Swift") }
@@ -41,26 +45,26 @@ import Testing
         terminal.press(.enter)
     }
 
-    #expect(model.choice == "Rust")
     #expect(terminal.screen.text == "Picked Rust", "Printed above the view, which is then cleared")
 }
 
 @Test func pickerChoosesWithTheMouse() async throws {
-    let model = try await TestTerminal().run(Picker.self, arguments: ["one", "two", "three"]) { terminal in
+    let terminal = TestTerminal()
+    try await terminal.run(Picker.self, arguments: ["one", "two", "three"]) { terminal in
         try await terminal.waitFor(text: "three")
         // The view starts at the top: the filter is row 0, so "two" is row 2.
         terminal.click(column: 4, row: 2)
         try await terminal.waitFor(text: "› two")
         terminal.press(.enter)
     }
-    #expect(model.choice == "two")
+    #expect(terminal.screen.text == "Picked two")
 }
 
 @Test func pagerScrollsThroughAFile() async throws {
     let file = try temporaryFile(named: "notes.txt", (1...100).map { "line \($0)" }.joined(separator: "\n"))
     let terminal = TestTerminal(size: .init(rows: 10, columns: 30))
 
-    _ = try await terminal.run(Pager.self, arguments: [file.path]) { terminal in
+    try await terminal.run(Pager.self, arguments: [file.path]) { terminal in
         let top = try await terminal.waitFor(text: "line 6")
         #expect(top.contains("notes.txt  0%"))
         #expect(!top.contains("line 7"), "Six lines fit between the title, border, and help")

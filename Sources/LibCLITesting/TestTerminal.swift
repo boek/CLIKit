@@ -2,14 +2,14 @@ public import Foundation
 public import LibCLI
 public import LibTerminal
 
-/// A fake terminal for testing programs: you script its input, and it records everything the program
+/// A fake terminal for testing apps: you script its input, and it records everything the app
 /// writes so you can check the screen.
 ///
 /// Its input stays open, like a real terminal's, until you call ``closeInput()``. It can also answer
 /// queries, the way a real terminal would:
 ///
 ///     let terminal = TestTerminal(answers: [.kittyGraphicsSupported])
-///     let model = try await terminal.run(Counter()) { terminal in
+///     try await terminal.run(CounterView()) { terminal in
 ///         try await terminal.waitFor(text: "Count: 0")
 ///         terminal.press(.up)
 ///         try await terminal.waitFor(text: "Count: 1")
@@ -122,12 +122,6 @@ public final class TestTerminal: @unchecked Sendable {
         )
     }
 
-    /// Options for running on this terminal: every update renders right away, and colors are 24-bit
-    /// so output doesn't depend on the environment.
-    public var options: ProgramOptions {
-        ProgramOptions(terminal: terminal, framesPerSecond: 0, colorProfile: .trueColor)
-    }
-
     // MARK: Input
 
     /// Types text, character by character as a terminal would send it.
@@ -226,20 +220,28 @@ public final class TestTerminal: @unchecked Sendable {
 
     // MARK: Running
 
-    /// Runs a program on this terminal while `script` drives it, and returns the final model.
+    /// Runs a scene on this terminal while `script` drives it, the way a user would.
     ///
-    /// The script runs alongside the program; it should end by making the program quit. If the
-    /// script throws, the program is interrupted and the script's error is rethrown. If the program
-    /// is still running after `timeout`, it's interrupted and ``DidNotExit`` is thrown. Both rely on
-    /// the program handling signals, as ``ProgramOptions`` does by default.
-    public func run<P: Program>(
-        _ program: P,
-        options: ProgramOptions? = nil,
+    /// Every change draws a frame right away and colors are 24-bit, so output doesn't depend on
+    /// timing or the environment. The script runs alongside the app; it should end by making the
+    /// app quit. If the script throws, the app is interrupted and the script's error is rethrown. If
+    /// the app is still running after `timeout`, it's interrupted and ``DidNotExit`` is thrown.
+    /// Both rely on the scene handling signals, as it does by default.
+    ///
+    /// - Throws: How the app ended, if not by quitting: ``Exit``, ``AppError/interrupted``, or the
+    ///   script's error.
+    @MainActor
+    public func run(
+        _ scene: some Scene,
         timeout: Duration = .seconds(5),
         script: @escaping @Sendable (TestTerminal) async throws -> Void = { _ in }
-    ) async throws -> P.Model {
+    ) async throws {
+        let scene = scene.configuration { configuration in
+            configuration.framesPerSecond = 0
+            configuration.colorProfile = .trueColor
+        }
         let failure = LockedBox<(any Error)?>(nil)
-        let scriptTask = Task { [self] in
+        let scriptTask = Task.detached { [self] in
             do {
                 try await script(self)
             } catch is CancellationError {
@@ -248,7 +250,7 @@ public final class TestTerminal: @unchecked Sendable {
                 raise(.interrupt)
             }
         }
-        let watchdog = Task { [self] in
+        let watchdog = Task.detached { [self] in
             try await Task.sleep(for: timeout)
             if failure.value == nil { failure.value = DidNotExit(screen: screen) }
             raise(.interrupt)
@@ -258,47 +260,57 @@ public final class TestTerminal: @unchecked Sendable {
             watchdog.cancel()
         }
         do {
-            let model = try await program.run(options ?? self.options)
+            try await scene.run(on: terminal)
             if let error = failure.value { throw error }
-            return model
         } catch {
             throw failure.value ?? error
         }
     }
+
+    /// Runs a view in a ``Window`` on this terminal while `script` drives it, like
+    /// ``run(_:timeout:script:)-(Scene,_,_)``:
+    ///
+    ///     try await TestTerminal().run(CounterView()) { terminal in
+    ///         try await terminal.waitFor(text: "Count: 0")
+    ///         terminal.press(.up)
+    ///         try await terminal.waitFor(text: "Count: 1")
+    ///         terminal.press(.character("q"))
+    ///     }
+    @MainActor
+    public func run(
+        _ view: some View,
+        presentation: SceneConfiguration.Presentation = .inline,
+        mouse: MouseTracking? = nil,
+        timeout: Duration = .seconds(5),
+        script: @escaping @Sendable (TestTerminal) async throws -> Void = { _ in }
+    ) async throws {
+        try await run(
+            Window { view }.presentation(presentation).mouseTracking(mouse),
+            timeout: timeout,
+            script: script
+        )
+    }
 }
 
 extension TestTerminal {
-    /// Starts a ``MainProgram`` as `main()` would, from command-line arguments: parses them and runs
-    /// it with the options it chooses, like `run(_:timeout:script:)`.
+    /// Starts an ``App`` as `main()` would, from command-line arguments: parses them and runs its
+    /// scene, like ``run(_:timeout:script:)-(Scene,_,_)``.
     ///
-    ///     let model = try await TestTerminal().run(Picker.self, arguments: ["one", "two"]) { terminal in
+    ///     try await TestTerminal().run(Picker.self, arguments: ["one", "two"]) { terminal in
     ///         try await terminal.waitFor(text: "one")
     ///         terminal.press(.enter)
     ///     }
     ///
-    /// Invalid arguments throw ArgumentParser's error. Build the program this way rather than with
+    /// Invalid arguments throw ArgumentParser's error. Build the app this way rather than with
     /// `init()`: an argument's default value is only applied when parsing.
-    public func run<P: MainProgram>(
-        _ type: P.Type,
+    @MainActor
+    public func run<A: App>(
+        _ type: A.Type,
         arguments: [String] = [],
         timeout: Duration = .seconds(5),
         script: @escaping @Sendable (TestTerminal) async throws -> Void = { _ in }
-    ) async throws -> P.Model {
-        try await run(P.parse(arguments), timeout: timeout, script: script)
-    }
-
-    /// Runs a ``MainProgram`` with the options it chooses for itself, such as the alternate screen or
-    /// mouse tracking, adjusted to render every update and use 24-bit color like ``options``.
-    public func run<P: MainProgram>(
-        _ program: P,
-        timeout: Duration = .seconds(5),
-        script: @escaping @Sendable (TestTerminal) async throws -> Void = { _ in }
-    ) async throws -> P.Model {
-        var options = program.options
-        options.terminal = terminal
-        options.framesPerSecond = 0
-        options.colorProfile = .trueColor
-        return try await run(program, options: options, timeout: timeout, script: script)
+    ) async throws {
+        try await run(A.parse(arguments).body, timeout: timeout, script: script)
     }
 }
 

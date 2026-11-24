@@ -18,6 +18,7 @@
 /// Views are measured in terminal cells. A parent proposes a size, each child chooses its own, and
 /// the parent places it, the same way SwiftUI lays out views. Render a view to text with
 /// ``render(width:height:)``, or return it from a LibCLI program's `view`.
+@MainActor
 public protocol View {
     associatedtype Body: View
     @ViewBuilder var body: Body { get }
@@ -37,6 +38,11 @@ extension View {
     /// Lays the view out in `width` × `height` cells and draws it. A nil dimension lets the view
     /// choose its own size along it. Every line of the result is exactly as wide as the view.
     public func render(width: Int? = nil, height: Int? = nil) -> String {
+        ViewGraph(live: false).frame { renderInFrame(width: width, height: height) }
+    }
+
+    /// Draws the view in the graph frame being built, as a running program does.
+    package func renderInFrame(width: Int? = nil, height: Int? = nil) -> String {
         let node = makeNode(self)
         let size = node.size(for: Proposal(width: width, height: height))
         return node.render(size).joined(separator: "\n")
@@ -45,6 +51,11 @@ extension View {
     /// Like ``render(width:height:)``, also returning where each mouse region was drawn, relative
     /// to the top-left corner.
     package func renderWithRegions(width: Int? = nil, height: Int? = nil) -> (text: String, regions: [Region]) {
+        ViewGraph(live: false).frame { renderWithRegionsInFrame(width: width, height: height) }
+    }
+
+    /// Like ``renderWithRegions(width:height:)``, in the graph frame being built.
+    package func renderWithRegionsInFrame(width: Int? = nil, height: Int? = nil) -> (text: String, regions: [Region]) {
         let node = makeNode(self)
         let size = node.size(for: Proposal(width: width, height: height))
         return (node.render(size).joined(separator: "\n"), node.regions(size))

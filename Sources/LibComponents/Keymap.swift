@@ -6,16 +6,22 @@ public import LibTUI
 ///
 ///     enum Action { case play, search, quit }
 ///
-///     func keymap(_ model: Model) -> Keymap<Action> {
+///     var keymap: Keymap<Action> {
 ///         Keymap([(Keys.select, nil), (Keys.play, .play), (Keys.search, .search)],
 ///                pinned: [(Keys.quit, .quit)])
 ///     }
 ///
-///     // In update:
-///     if let action = keymap(model).action(for: key, where: { isAvailable($0, model) }) { ... }
-///
-///     // In view:
-///     help.view(keymap(model), where: { isAvailable($0, model) })
+///     var body: some View {
+///         VStack {
+///             library
+///             help.view(keymap, where: isAvailable)
+///         }
+///         .onKeyPress { key in
+///             guard let action = keymap.action(for: key, where: isAvailable) else { return .ignored }
+///             perform(action)
+///             return .handled
+///         }
+///     }
 ///
 /// An entry with a nil action only shows help, for keys a component handles itself, such as a
 /// list's arrows.
@@ -75,6 +81,7 @@ extension Help {
     /// The keymap's help, leaving out entries whose action isn't available. Like
     /// ``view(_:pinned:)``, entries are dropped from the end when there isn't room, and pinned
     /// ones always stay.
+    @MainActor
     public func view<Action>(_ keymap: Keymap<Action>, where isAvailable: (Action) -> Bool = { _ in true }) -> some View {
         let (bindings, pinned) = keymap.bindings(where: isAvailable)
         return view(bindings, pinned: pinned)
