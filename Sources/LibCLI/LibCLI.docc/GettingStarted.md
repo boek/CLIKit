@@ -101,7 +101,7 @@ with 0, or 130 if interrupted.
 
 ## Take arguments
 
-A ``MainProgram`` is also an ArgumentParser `ParsableArguments`, so it declares its command line
+A ``MainProgram`` is also an ArgumentParser `AsyncParsableCommand`, so it declares its command line
 with `@Argument`, `@Option`, and `@Flag`. `--help` and usage errors are handled before the program
 starts:
 
@@ -138,6 +138,22 @@ func update(_ model: inout Model, _ message: Message) -> Command<Message>? {
     return nil
 }
 ```
+
+Describe the command with `configuration`: its name, a summary and notes for `--help`, such as the
+environment variables it reads, and any subcommands. A subcommand can be another ``MainProgram`` or a
+plain `AsyncParsableCommand` for a task without an interface:
+
+```swift
+static let configuration = CommandConfiguration(
+    commandName: "pager",
+    abstract: "Read a text file one screen at a time.",
+    discussion: "Set PAGER_THEME to dark or light.",
+    subcommands: [Stats.self] // `pager stats`
+)
+```
+
+Without a subcommand, the program itself runs. CLIKit supplies the command's `run()`, so don't write
+your own; it runs the program on the terminal and exits with the right status.
 
 Choose how the program runs, such as in the alternate screen or with mouse events, with
 ``MainProgram/options``:

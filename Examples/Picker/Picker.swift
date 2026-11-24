@@ -6,6 +6,11 @@ import CLIKit
 ///     swift run Picker Swift Rust Go Zig Haskell
 @main
 struct Picker: MainProgram {
+    static let configuration = CommandConfiguration(
+        abstract: "Pick one item from a list, filtering by typing.",
+        discussion: "Prints the item you pick. Press enter to pick and esc to cancel."
+    )
+
     static let defaultItems = ["Swift", "Rust", "Go", "Zig", "Haskell", "OCaml", "Elixir", "Kotlin", "Python", "TypeScript"]
     static let height = 6
 

@@ -5,6 +5,8 @@ import CLIKit
 ///     swift run Counter
 @main
 struct Counter: MainProgram {
+    static let configuration = CommandConfiguration(abstract: "Count up and down with the arrow keys.")
+
     struct Model {
         var count = 0
         var isCounting = false

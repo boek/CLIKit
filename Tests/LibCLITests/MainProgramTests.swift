@@ -37,6 +37,10 @@ private struct Launched: MainProgram {
 }
 
 private func launch(_ arguments: [String]) async -> (status: Int32, stdout: String, stderr: String) {
+    await launch(Launched.self, arguments)
+}
+
+private func launch<P: MainProgram>(_ type: P.Type, _ arguments: [String]) async -> (status: Int32, stdout: String, stderr: String) {
     let fake = TestTerminal()
     let errors = Locked(Data())
     let terminal = Terminal(
@@ -44,7 +48,7 @@ private func launch(_ arguments: [String]) async -> (status: Int32, stdout: Stri
         stdout: fake.terminal.stdout,
         stderr: .init(isTTY: false) { data in errors.withLock { $0.append(data) } }
     )
-    let status = await Launched.launch(arguments: arguments, terminal: terminal)
+    let status = await P.launch(arguments: arguments, terminal: terminal)
     return (status, fake.text, String(decoding: errors.current, as: UTF8.self))
 }
 
@@ -86,7 +90,62 @@ private func launch(_ arguments: [String]) async -> (status: Int32, stdout: Stri
 @Test func launchReportsErrorsAndInterrupts() async {
     let failure = await launch(["--fail"])
     #expect(failure.status == 1)
-    #expect(failure.stderr == "setup failed\n", "Other errors are printed and exit with 1")
+    #expect(failure.stderr == "Error: setup failed\n", "Other errors are printed as ArgumentParser does and exit with 1")
 
     #expect(await launch(["--interrupt"]).status == 130)
+}
+
+// MARK: Commands
+
+/// A program with a name, description, and subcommands: another program and a plain command.
+private struct Tool: MainProgram {
+    static let configuration = CommandConfiguration(
+        commandName: "tool",
+        abstract: "Does things interactively.",
+        discussion: "Set TOOL_LOG to a file to log to it.",
+        subcommands: [Child.self, Plain.self]
+    )
+
+    @Flag var verbose = false
+
+    func initialize() -> (String, Command<Never>?) { (verbose ? "tool, verbosely" : "tool", .quit) }
+    func update(_ model: inout String, _ message: Never) -> Command<Never>? {}
+    func view(_ model: String) -> String { model }
+    var options: ProgramOptions { ProgramOptions(framesPerSecond: 0, handlesSignals: false) }
+}
+
+private struct Child: MainProgram {
+    static let configuration = CommandConfiguration(abstract: "Another interface.")
+
+    func initialize() -> (String, Command<Never>?) { ("child", .quit) }
+    func update(_ model: inout String, _ message: Never) -> Command<Never>? {}
+    func view(_ model: String) -> String { model }
+    var options: ProgramOptions { ProgramOptions(framesPerSecond: 0, handlesSignals: false) }
+}
+
+private struct Plain: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "A task with no interface.")
+
+    func run() async throws { throw ExitCode(3) }
+}
+
+@Test func helpShowsTheCommandsConfiguration() async {
+    let help = await launch(Tool.self, ["--help"])
+    #expect(help.status == 0)
+    #expect(help.stdout.contains("USAGE: tool"))
+    #expect(help.stdout.contains("Does things interactively."))
+    #expect(help.stdout.contains("TOOL_LOG"))
+    #expect(help.stdout.contains("child") && help.stdout.contains("plain"), "Subcommands are listed")
+}
+
+@Test func subcommandsRunTheProgramOrCommandTheyName() async {
+    let tool = await launch(Tool.self, ["--verbose"])
+    #expect(tool.status == 0)
+    #expect(Screen(tool.stdout).visibleLines == ["tool, verbosely"], "With no subcommand, the program itself runs")
+
+    let child = await launch(Tool.self, ["child"])
+    #expect(child.status == 0)
+    #expect(Screen(child.stdout).visibleLines == ["child"], "A program subcommand runs on the same terminal")
+
+    #expect(await launch(Tool.self, ["plain"]).status == 3, "A plain subcommand runs as a command")
 }

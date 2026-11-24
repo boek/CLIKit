@@ -6,6 +6,11 @@ import CLIKit
 ///     swift run Pager README.md
 @main
 struct Pager: MainProgram {
+    static let configuration = CommandConfiguration(
+        abstract: "Read a text file one screen at a time.",
+        discussion: "Scroll with the arrow keys, page keys, or the mouse wheel. Press q to quit."
+    )
+
     @Argument(help: "The file to read.") var path: String
 
     var name: String { URL(fileURLWithPath: path).lastPathComponent }
