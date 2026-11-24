@@ -19,7 +19,6 @@ struct Pager: MainProgram {
 
     struct Model {
         var viewport: Viewport
-        var size = Terminal.Size(rows: 24, columns: 80)
     }
 
     enum Message: Sendable {
@@ -58,33 +57,32 @@ struct Pager: MainProgram {
     }
 
     func update(_ model: inout Model, _ message: Message) -> Command<Message>? {
-        let height = Geometry(model).textHeight
         switch message {
         case .key(Self.quit):
             return .quit
         case .key(let key):
-            _ = model.viewport.handle(key, height: height)
+            _ = model.viewport.handle(key)
         case .mouse(let event) where event.button == .wheelUp:
-            model.viewport.scroll(by: -3, height: height)
+            model.viewport.scroll(by: -3)
         case .mouse(let event) where event.button == .wheelDown:
-            model.viewport.scroll(by: 3, height: height)
+            model.viewport.scroll(by: 3)
         case .mouse:
             break
         case .resized(let size):
-            model.size = size
+            // Everything but the title, the border's top and bottom, and help.
+            model.viewport.height = max(1, size.rows - 4)
         }
         return nil
     }
 
     func view(_ model: Model) -> some View {
-        let geometry = Geometry(model)
-        let percent = Int((model.viewport.scrollFraction(height: geometry.textHeight) * 100).rounded())
+        let percent = Int((model.viewport.scrollFraction * 100).rounded())
         let keys = model.viewport.keys
         VStack(alignment: .leading) {
             (Text(name).bold() + Text("  \(percent)%").faint())
                 .padding(.leading, 1)
-            model.viewport.view(height: geometry.textHeight)
-                .frame(width: geometry.textWidth, height: geometry.textHeight, alignment: .topLeading)
+            model.viewport.view()
+                .frame(maxWidth: .max, alignment: .topLeading)
                 .border(.rounded, color: .brightBlack)
             Self.help.view([keys.down, keys.up, keys.pageDown, keys.top, keys.bottom], pinned: [Self.quit])
                 .padding(.leading, 1)
@@ -97,15 +95,4 @@ struct Pager: MainProgram {
         help.descriptionStyle = Style().faint()
         return help
     }()
-
-    /// The pager's geometry, derived from the window: a title line, the bordered text, and help.
-    struct Geometry {
-        let textHeight: Int
-        let textWidth: Int
-
-        init(_ model: Model) {
-            textHeight = max(1, model.size.rows - 4) // title, two border lines, help
-            textWidth = max(1, model.size.columns - 2) // the border's sides
-        }
-    }
 }

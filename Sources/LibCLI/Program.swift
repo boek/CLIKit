@@ -229,7 +229,9 @@ private struct ProgramLoop<P: Program> {
 
         var (model, command) = program.initialize()
         execute(command)
-        if terminal.stdout.isTTY { send(.resize) }
+        // The starting size reaches the model before the first frame, so anything sized from the
+        // window, such as a viewport's height, is right from the start.
+        if terminal.stdout.isTTY { resize(&model) }
         try render(model)
 
         var interrupted = false
@@ -264,12 +266,7 @@ private struct ProgramLoop<P: Program> {
                     }
                 }
             case .resize:
-                let size = terminal.stdout.size
-                renderer.resize(size)
-                needsRender = true
-                for handler in sizeHandlers {
-                    if let message = handler(size) { apply(message, to: &model) }
-                }
+                resize(&model)
             case .control(let control):
                 switch control {
                 case .quit: break loop
@@ -347,6 +344,16 @@ private struct ProgramLoop<P: Program> {
     }
 
     /// Renders now if a frame is due, otherwise schedules one flush for when it is.
+    /// Tells the renderer and the size subscriptions the window's current size.
+    private mutating func resize(_ model: inout P.Model) {
+        let size = options.terminal.stdout.size
+        renderer.resize(size)
+        needsRender = true
+        for handler in sizeHandlers {
+            if let message = handler(size) { apply(message, to: &model) }
+        }
+    }
+
     private mutating func renderIfNeeded(_ model: P.Model) throws {
         guard needsRender, !flushScheduled else { return }
         if let frameInterval, let lastRender {

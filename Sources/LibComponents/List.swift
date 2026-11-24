@@ -3,14 +3,16 @@ public import LibTUI
 
 /// A scrolling list with one selected item, moved with arrow, page, and vim-style keys.
 ///
-/// The list holds only its items and selection. How tall it is comes from your layout, passed in
-/// when handling keys (so page keys move a screenful) and when drawing. It draws only the rows that
-/// fit, keeping the selection near the middle, and leaves each row to the caller:
+/// Set ``height`` to the rows the list has on screen, for example when the window resizes. Page keys
+/// move that far, and the list draws only the rows that fit, keeping the selection near the middle.
+/// Each row is left to the caller:
 ///
-///     let height = layout.listHeight
-///     if model.albums.handle(key, pageSize: height) { return nil }
+///     case .resized(let size):
+///         model.albums.height = size.rows - 2
+///     case .key(let key):
+///         if model.albums.handle(key) { return nil }
 ///     ...
-///     model.albums.view(height: height) { album, isSelected in
+///     model.albums.view { album, isSelected in
 ///         Text((isSelected ? "› " : "  ") + album.title).bold(isSelected)
 ///     }
 public struct List<Item> {
@@ -35,10 +37,14 @@ public struct List<Item> {
         didSet { selection = clamped(selection) }
     }
 
+    /// The rows the list shows, one per item. Nil shows every item.
+    public var height: Int?
+
     public var keys = Keys()
 
-    public init(_ items: [Item] = []) {
+    public init(_ items: [Item] = [], height: Int? = nil) {
         self.items = items
+        self.height = height
         selection = 0
     }
 
@@ -48,10 +54,9 @@ public struct List<Item> {
 
     public var isEmpty: Bool { items.isEmpty }
 
-    /// Applies a key press, returning false if the list doesn't use it. Page keys move `pageSize`
-    /// rows, normally the height the list is drawn at.
-    public mutating func handle(_ key: Key, pageSize: Int) -> Bool {
-        let page = max(1, pageSize)
+    /// Applies a key press, returning false if the list doesn't use it. Page keys move by ``height``.
+    public mutating func handle(_ key: Key) -> Bool {
+        let page = max(1, height ?? items.count)
         switch key {
         case keys.up: selection -= 1
         case keys.down: selection += 1
@@ -64,9 +69,10 @@ public struct List<Item> {
         return true
     }
 
-    /// The indices of the rows shown at `height`: all of them if they fit, otherwise a window that
+    /// The indices of the rows shown: all of them if they fit in ``height``, otherwise a window that
     /// keeps the selection near the middle.
-    public func visibleRange(height: Int) -> Range<Int> {
+    public var visibleRange: Range<Int> {
+        let height = height ?? items.count
         guard height > 0, !items.isEmpty else { return 0..<0 }
         guard items.count > height else { return 0..<items.count }
         let start = min(max(0, selection - height / 2), items.count - height)
@@ -76,13 +82,13 @@ public struct List<Item> {
     /// The visible items stacked from the top, each drawn by `row` with the item and whether it's
     /// selected. Rows should be one line high, as the window of visible items assumes: give wrapping
     /// text a `.lineLimit(1)`.
-    public func view<Row: View>(height: Int, @ViewBuilder _ row: @escaping (Item, Bool) -> Row) -> some View {
-        view(height: height) { item, _, isSelected in row(item, isSelected) }
+    public func view<Row: View>(@ViewBuilder _ row: @escaping (Item, Bool) -> Row) -> some View {
+        view { item, _, isSelected in row(item, isSelected) }
     }
 
-    /// Like `view(height:_:)` with an item and whether it's selected, also passing each item's index.
-    public func view<Row: View>(height: Int, @ViewBuilder _ row: @escaping (Item, Int, Bool) -> Row) -> some View {
-        let rows = visibleRange(height: height).map { (index: $0, item: items[$0]) }
+    /// Like `view(_:)` with an item and whether it's selected, also passing each item's index.
+    public func view<Row: View>(@ViewBuilder _ row: @escaping (Item, Int, Bool) -> Row) -> some View {
+        let rows = visibleRange.map { (index: $0, item: items[$0]) }
         let selection = selection
         return VStack(alignment: .leading) {
             ForEach(rows, id: \.index) { row($0.item, $0.index, $0.index == selection) }

@@ -320,3 +320,31 @@ private struct Framed: Program {
     _ = try await fake.run(Framed(altScreen: false))
     #expect(fake.screen.visibleLines == ["Title 1", "left           right"])
 }
+
+/// Records the size its model had each time it was drawn.
+private struct FirstFrame: Program {
+    let drawn: Locked<[Terminal.Size?]>
+
+    func initialize() -> (Terminal.Size?, Command<Terminal.Size>?) { (nil, nil) }
+
+    var subscriptions: [Subscription<Terminal.Size>] { [.windowSize { $0 }] }
+
+    func update(_ size: inout Terminal.Size?, _ message: Terminal.Size) -> Command<Terminal.Size>? {
+        size = message
+        return .quit
+    }
+
+    func view(_ size: Terminal.Size?) -> String {
+        drawn.withLock { $0.append(size) }
+        return "frame"
+    }
+}
+
+@Test func theStartingSizeArrivesBeforeTheFirstFrame() async throws {
+    let fake = TestTerminal(size: Terminal.Size(rows: 7, columns: 30))
+    let drawn = Locked<[Terminal.Size?]>([])
+
+    _ = try await FirstFrame(drawn: drawn).run(fake.options)
+
+    #expect(drawn.current.first == Terminal.Size(rows: 7, columns: 30), "No frame is drawn without the window's size")
+}

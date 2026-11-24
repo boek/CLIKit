@@ -4,8 +4,15 @@ public import LibTUI
 
 /// A window onto text that's taller than the space for it, scrolled with arrow, page, and vim-style keys.
 ///
-/// The viewport holds the content and the scroll position. Its size comes from your layout, passed
-/// in when handling keys and when drawing, so the scroll position always fits what's on screen.
+/// Set ``height`` to the lines the viewport has on screen, for example when the window resizes:
+///
+///     case .resized(let size):
+///         model.viewport.height = size.rows - 2
+///     case .key(let key):
+///         if model.viewport.handle(key) { return nil }
+///
+/// The scroll position always fits the content and height: growing the window shows more above
+/// rather than leaving space below, and shrinking content never scrolls past the end.
 public struct Viewport: Hashable, Sendable {
     public struct Keys: Hashable, Sendable {
         public var up = KeyBinding(.up, .character("k"), help: "↑/k", "up")
@@ -25,47 +32,49 @@ public struct Viewport: Hashable, Sendable {
     }
 
     public private(set) var lines: [String]
-    /// The requested first visible line. Drawing clamps it to what the height allows, so changing
-    /// the content or the height never scrolls past the end.
-    public private(set) var offset = 0
+    /// The lines the viewport shows. Nil shows all the content.
+    public var height: Int?
+    /// The requested first line. Reads clamp it to what the height allows, so a viewport scrolled to
+    /// the bottom stays there as the content or height changes.
+    private var offset = 0
     public var keys = Keys()
 
-    public init(_ content: String = "") {
+    public init(_ content: String = "", height: Int? = nil) {
         self.content = content
+        self.height = height
         lines = TextBlock.lines(content)
     }
 
-    /// The first line shown at `height`.
-    public func firstVisibleLine(height: Int) -> Int {
-        min(max(0, offset), maximumOffset(height: height))
+    /// The first line shown.
+    public var firstVisibleLine: Int {
+        min(max(0, offset), maximumOffset)
     }
 
-    public func isAtTop(height: Int) -> Bool { firstVisibleLine(height: height) == 0 }
-    public func isAtBottom(height: Int) -> Bool { firstVisibleLine(height: height) >= maximumOffset(height: height) }
+    public var isAtTop: Bool { firstVisibleLine == 0 }
+    public var isAtBottom: Bool { firstVisibleLine >= maximumOffset }
 
-    /// How far through the content the view is at `height`, from 0 at the top to 1 at the bottom.
-    public func scrollFraction(height: Int) -> Double {
-        let maximum = maximumOffset(height: height)
-        return maximum == 0 ? 1 : Double(firstVisibleLine(height: height)) / Double(maximum)
+    /// How far through the content the view is, from 0 at the top to 1 at the bottom.
+    public var scrollFraction: Double {
+        maximumOffset == 0 ? 1 : Double(firstVisibleLine) / Double(maximumOffset)
     }
 
-    public mutating func scroll(by lines: Int, height: Int) {
-        offset = min(max(0, firstVisibleLine(height: height) + lines), maximumOffset(height: height))
+    public mutating func scroll(by lines: Int) {
+        offset = min(max(0, firstVisibleLine + lines), maximumOffset)
     }
 
     public mutating func scrollToTop() { offset = 0 }
     public mutating func scrollToBottom() { offset = .max }
 
-    /// Applies a key press for a viewport drawn at `height`, returning false if it isn't a scroll key.
-    public mutating func handle(_ key: Key, height: Int) -> Bool {
-        let page = max(1, height)
+    /// Applies a key press, returning false if it isn't a scroll key. Page keys move by ``height``.
+    public mutating func handle(_ key: Key) -> Bool {
+        let page = max(1, visibleHeight)
         switch key {
-        case keys.up: scroll(by: -1, height: height)
-        case keys.down: scroll(by: 1, height: height)
-        case keys.pageUp: scroll(by: -page, height: height)
-        case keys.pageDown: scroll(by: page, height: height)
-        case keys.halfPageUp: scroll(by: -max(1, page / 2), height: height)
-        case keys.halfPageDown: scroll(by: max(1, page / 2), height: height)
+        case keys.up: scroll(by: -1)
+        case keys.down: scroll(by: 1)
+        case keys.pageUp: scroll(by: -page)
+        case keys.pageDown: scroll(by: page)
+        case keys.halfPageUp: scroll(by: -max(1, page / 2))
+        case keys.halfPageDown: scroll(by: max(1, page / 2))
         case keys.top: scrollToTop()
         case keys.bottom: scrollToBottom()
         default: return false
@@ -73,14 +82,16 @@ public struct Viewport: Hashable, Sendable {
         return true
     }
 
-    /// Exactly `height` lines, as written: lines wider than the view is offered are clipped, not wrapped.
-    public func view(height: Int) -> some View {
-        var shown = Array(lines.dropFirst(firstVisibleLine(height: height)).prefix(max(0, height)))
-        shown += Array(repeating: "", count: max(0, height - shown.count))
+    /// Exactly ``height`` lines, as written: lines wider than the view is offered are clipped, not wrapped.
+    public func view() -> some View {
+        var shown = Array(lines.dropFirst(firstVisibleLine).prefix(visibleHeight))
+        shown += Array(repeating: "", count: max(0, visibleHeight - shown.count))
         return shown.joined(separator: "\n")
     }
 
-    private func maximumOffset(height: Int) -> Int {
-        max(0, lines.count - max(0, height))
+    private var visibleHeight: Int { max(0, height ?? lines.count) }
+
+    private var maximumOffset: Int {
+        max(0, lines.count - visibleHeight)
     }
 }

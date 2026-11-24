@@ -18,13 +18,13 @@ private func press(_ input: inout TextInput, _ keys: Key...) -> Bool {
 }
 
 @discardableResult
-private func press<Item>(_ list: inout List<Item>, pageSize: Int = 10, _ keys: Key...) -> Bool {
-    keys.reduce(true) { used, key in list.handle(key, pageSize: pageSize) && used }
+private func press<Item>(_ list: inout List<Item>, _ keys: Key...) -> Bool {
+    keys.reduce(true) { used, key in list.handle(key) && used }
 }
 
 @discardableResult
-private func press(_ viewport: inout Viewport, height: Int, _ keys: Key...) -> Bool {
-    keys.reduce(true) { used, key in viewport.handle(key, height: height) && used }
+private func press(_ viewport: inout Viewport, _ keys: Key...) -> Bool {
+    keys.reduce(true) { used, key in viewport.handle(key) && used }
 }
 
 private func plain(_ text: String) -> String {
@@ -176,12 +176,12 @@ private func plain(_ text: String) -> String {
 // MARK: List
 
 @Test func listMovesTheSelectionWithinItsItems() {
-    var list = List(["a", "b", "c", "d", "e"])
+    var list = List(["a", "b", "c", "d", "e"], height: 2)
     #expect(list.selectedItem == "a")
     #expect(press(&list, .down, .character("j")))
     #expect(list.selection == 2)
-    #expect(press(&list, pageSize: 2, .pageDown))
-    #expect(list.selection == 4, "Page keys move by the page size")
+    #expect(press(&list, .pageDown))
+    #expect(list.selection == 4, "Page keys move by the height")
     #expect(press(&list, .down))
     #expect(list.selection == 4, "Clamped to the last item")
     #expect(press(&list, .character("g")))
@@ -197,18 +197,23 @@ private func plain(_ text: String) -> String {
 }
 
 @Test func listShowsAWindowAroundTheSelection() {
-    var list = List(Array(0..<30))
-    #expect(list.visibleRange(height: 10) == 0..<10)
+    var list = List(Array(0..<30), height: 10)
+    #expect(list.visibleRange == 0..<10)
     list.selection = 15
-    #expect(list.visibleRange(height: 10) == 10..<20)
+    #expect(list.visibleRange == 10..<20)
     list.selection = 29
-    #expect(list.visibleRange(height: 10) == 20..<30)
-    #expect(list.visibleRange(height: 4) == 26..<30, "The window follows the height it's drawn at")
-    #expect(list.visibleRange(height: 0) == 0..<0)
+    #expect(list.visibleRange == 20..<30)
+    list.height = 4
+    #expect(list.visibleRange == 26..<30, "The window follows the height")
+    list.height = 0
+    #expect(list.visibleRange == 0..<0)
+    list.height = nil
+    #expect(list.visibleRange == 0..<30, "No height shows everything")
 
-    let short = List(["a", "b", "c"])
-    #expect(short.view(height: 10) { item, isSelected in (isSelected ? "> " : "  ") + item }.render() == "> a\n  b\n  c")
-    #expect(short.view(height: 2) { item, index, _ in "\(index)\(item)" }.render() == "0a\n1b")
+    var short = List(["a", "b", "c"], height: 10)
+    #expect(short.view { item, isSelected in (isSelected ? "> " : "  ") + item }.render() == "> a\n  b\n  c")
+    short.height = 2
+    #expect(short.view { item, index, _ in "\(index)\(item)" }.render() == "0a\n1b")
 }
 
 @Test func listKeysCanBeChanged() {
@@ -222,35 +227,44 @@ private func plain(_ text: String) -> String {
 // MARK: Viewport
 
 @Test func viewportScrollsThroughContent() {
-    var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"))
-    #expect(viewport.view(height: 3).render() == "1\n2\n3")
-    #expect(viewport.isAtTop(height: 3) && !viewport.isAtBottom(height: 3))
+    var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"), height: 3)
+    #expect(viewport.view().render() == "1\n2\n3")
+    #expect(viewport.isAtTop && !viewport.isAtBottom)
 
-    #expect(press(&viewport, height: 3, .down))
-    #expect(viewport.view(height: 3).render() == "2\n3\n4")
-    #expect(press(&viewport, height: 3, .pageDown))
-    #expect(viewport.firstVisibleLine(height: 3) == 4)
-    #expect(press(&viewport, height: 3, .ctrl("d")))
-    #expect(viewport.firstVisibleLine(height: 3) == 5)
-    #expect(press(&viewport, height: 3, .end))
-    #expect(viewport.view(height: 3).render() == "8 \n9 \n10")
-    #expect(viewport.isAtBottom(height: 3))
-    #expect(viewport.scrollFraction(height: 3) == 1)
-    #expect(press(&viewport, height: 3, .down))
-    #expect(viewport.firstVisibleLine(height: 3) == 7, "Can't scroll past the end")
-    #expect(!press(&viewport, height: 3, .enter))
+    #expect(press(&viewport, .down))
+    #expect(viewport.view().render() == "2\n3\n4")
+    #expect(press(&viewport, .pageDown))
+    #expect(viewport.firstVisibleLine == 4)
+    #expect(press(&viewport, .ctrl("d")))
+    #expect(viewport.firstVisibleLine == 5)
+    #expect(press(&viewport, .end))
+    #expect(viewport.view().render() == "8 \n9 \n10")
+    #expect(viewport.isAtBottom)
+    #expect(viewport.scrollFraction == 1)
+    #expect(press(&viewport, .down))
+    #expect(viewport.firstVisibleLine == 7, "Can't scroll past the end")
+    #expect(!press(&viewport, .enter))
 }
 
-@Test func viewportFitsTheHeightItsDrawnAt() {
-    var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"))
+@Test func viewportFitsItsHeight() {
+    var viewport = Viewport((1...10).map(String.init).joined(separator: "\n"), height: 3)
     viewport.scrollToBottom()
-    #expect(viewport.view(height: 3).render() == "8 \n9 \n10")
-    #expect(viewport.view(height: 5).render() == "6 \n7 \n8 \n9 \n10", "Growing the window shows more above")
-    #expect(press(&viewport, height: 5, .up))
-    #expect(viewport.firstVisibleLine(height: 5) == 4, "Scrolling starts from what's on screen")
+    #expect(viewport.view().render() == "8 \n9 \n10")
+    viewport.height = 5
+    #expect(viewport.view().render() == "6 \n7 \n8 \n9 \n10", "Growing the window shows more above")
+    #expect(press(&viewport, .up))
+    #expect(viewport.firstVisibleLine == 4, "Scrolling starts from what's on screen")
+
+    viewport.scrollToBottom()
+    viewport.height = 3
+    #expect(viewport.firstVisibleLine == 7, "Scrolled to the bottom stays at the bottom as the height changes")
 
     viewport.content = "short"
-    #expect(viewport.view(height: 2).render() == "short\n     ", "Shrinking content never scrolls past the end")
+    viewport.height = 2
+    #expect(viewport.view().render() == "short\n     ", "Shrinking content never scrolls past the end")
+
+    viewport.height = nil
+    #expect(viewport.view().render() == "short", "No height shows all the content")
 }
 
 @Test func componentsTakeTheirWidthFromLayout() {
@@ -266,12 +280,12 @@ private func plain(_ text: String) -> String {
     #expect(row.render(width: 20) == "[menu] x one   x two", "Help fits the room its stack leaves it")
 
     let list = List(["a", "b"])
-    let bordered = list.view(height: 2) { item, isSelected in Text(item).bold(isSelected) }.border(.ascii)
+    let bordered = list.view { item, isSelected in Text(item).bold(isSelected) }.border(.ascii)
     #expect(plain(bordered.render()) == "+-+\n|a|\n|b|\n+-+", "Lists take view modifiers")
 }
 
 @Test func viewportPadsAndClips() {
-    let viewport = Viewport("a long line\nb")
-    #expect(viewport.view(height: 3).render(width: 4) == "a lo\nb   \n    ", "Long lines are clipped, not wrapped")
-    #expect(viewport.scrollFraction(height: 3) == 1, "Content that fits is all visible")
+    let viewport = Viewport("a long line\nb", height: 3)
+    #expect(viewport.view().render(width: 4) == "a lo\nb   \n    ", "Long lines are clipped, not wrapped")
+    #expect(viewport.scrollFraction == 1, "Content that fits is all visible")
 }

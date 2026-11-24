@@ -44,7 +44,7 @@ struct Picker: MainProgram {
     }
 
     func initialize() -> (Model, Command<Message>?) {
-        var model = Model(list: List(items))
+        var model = Model(list: List(items, height: Self.height))
         model.filter.promptStyle = Style().foreground(.ansi256(204))
         return (model, nil)
     }
@@ -59,7 +59,7 @@ struct Picker: MainProgram {
             return .quit
         case .key(let key):
             // The list gets movement keys first; everything else edits the filter.
-            if model.list.handle(key, pageSize: Self.height) { return nil }
+            if model.list.handle(key) { return nil }
             if model.filter.handle(key) { applyFilter(&model) }
         case .paste(let text):
             model.filter.insert(text)
@@ -69,8 +69,8 @@ struct Picker: MainProgram {
             let row = event.row - (Self.firstListRow)
             if event.button == .wheelUp { model.list.selection -= 1 }
             if event.button == .wheelDown { model.list.selection += 1 }
-            if event.action == .press, event.button == .left, model.list.visibleRange(height: Self.height).indices.contains(row) {
-                model.list.selection = model.list.visibleRange(height: Self.height).lowerBound + row
+            if event.action == .press, event.button == .left, model.list.visibleRange.indices.contains(row) {
+                model.list.selection = model.list.visibleRange.lowerBound + row
             }
         }
         return nil
@@ -86,7 +86,7 @@ struct Picker: MainProgram {
                     if model.list.isEmpty {
                         Text("  No matches").faint()
                     } else {
-                        model.list.view(height: Self.height) { item, isSelected in
+                        model.list.view { item, isSelected in
                             if isSelected {
                                 Text("› " + item).foregroundColor(.ansi256(204))
                             } else {

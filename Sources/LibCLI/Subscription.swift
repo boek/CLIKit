@@ -47,7 +47,8 @@ public struct Subscription<Message: Sendable>: Sendable {
         Subscription(.focus(transform))
     }
 
-    /// Delivers the terminal size at startup, when the window resizes, and on `Command.windowSize`.
+    /// Delivers the terminal size at startup, before the first frame is drawn, when the window
+    /// resizes, and on `Command.windowSize`.
     public static func windowSize(_ transform: @escaping @Sendable (Terminal.Size) -> Message?) -> Subscription {
         Subscription(.windowSize(transform))
     }

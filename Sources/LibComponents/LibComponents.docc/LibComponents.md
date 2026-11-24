@@ -25,7 +25,7 @@ returns a LibTUI view, so it sits in stacks and takes modifiers like any other:
 VStack(alignment: .leading) {
     model.search.view()
         .frame(width: 30, alignment: .leading)
-    model.albums.view(height: height) { album, isSelected in
+    model.albums.view { album, isSelected in
         Text(album.title).bold(isSelected)
     }
     .border(.rounded)
@@ -35,12 +35,13 @@ VStack(alignment: .leading) {
 
 Width comes from the layout: a text field scrolls to the width it's offered, a viewport clips its
 lines, and help drops entries that don't fit. Height decides which rows a list or viewport shows and
-how far page keys move, so it's passed in both when handling keys and when drawing, from the same
-place, so it can't fall out of step with the screen:
+how far page keys move, so those components store it in ``List/height`` and ``Viewport/height``.
+Set it when the window resizes, and key handling and drawing can't fall out of step with the
+screen. Leave it nil to show everything:
 
 ```swift
-let height = ScreenLayout(model).listHeight
-if model.albums.handle(key, pageSize: height) { return nil }
+case .resized(let size):
+    model.albums.height = size.rows - 2
 ```
 
 ### Key bindings and help

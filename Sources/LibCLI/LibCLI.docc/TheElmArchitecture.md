@@ -45,35 +45,33 @@ Subscriptions deliver input for the whole life of the program: ``Subscription/ke
 ``Subscription/windowSize(_:)``, timers with ``Subscription/every(_:_:)``, or any asynchronous source
 with ``Subscription/init(_:)``.
 
-## Derive geometry instead of storing it
+## Sizes from the window
 
-How big things are on screen depends on the window and the content, so it's derived rather than
-stored. Write one function that computes the layout from the model, and call it from both `view`,
-to draw, and `update`, to handle input that depends on size, such as paging a list or working out
-which row a mouse click landed on:
+Widths come from layout: views are offered the window's width and fit themselves to it, so most
+programs never handle a size. Heights are different when they change how input is handled, such as
+how far a page key moves a list or which row a mouse click landed on. Components that scroll store
+their ``height``, and the program sets it from ``Subscription/windowSize(_:)``:
 
 ```swift
-struct ScreenLayout {
-    let listHeight: Int
-    let listTop: Int
+var subscriptions: [Subscription<Message>] { [.keys(Message.key), .windowSize(Message.resized)] }
 
-    init(_ model: Model) {
-        listTop = 2
-        listHeight = max(0, model.size.rows - listTop - 1)
+func update(_ model: inout Model, _ message: Message) -> Command<Message>? {
+    switch message {
+    case .resized(let size):
+        model.items.height = size.rows - 3  // a title line, a divider, and help
+    case .key(let key):
+        if model.items.handle(key) { return nil }
     }
+    return nil
 }
 
-// In update:
-if model.items.handle(key, pageSize: ScreenLayout(model).listHeight) { return nil }
-
 // In view:
-model.items.view(height: ScreenLayout(model).listHeight) { item, isSelected in … }
+model.items.view { item, isSelected in … }
 ```
 
-Because both sides read the same function, paging, scrolling, and hit-testing always match what's
-drawn, and there's no size to keep in sync after a resize. LibComponents follows the same rule:
-components store only what the user changes, like a selection, and take heights as arguments.
-Widths come from layout, since they don't affect how keys are handled.
+Because keys and drawing read the same stored height, paging, scrolling, and hit-testing always
+match what's drawn. The starting size is delivered before the first frame, so the first frame is
+already sized to the window.
 
 ## Rendering
 

@@ -64,7 +64,7 @@ extension AnyView: ViewList {
 /// A view built from the size it's offered, for content that depends on the space available:
 ///
 ///     GeometryReader { size in
-///         albums.view(height: size.height) { album, isSelected in … }
+///         Text(size.width < 60 ? "▌" : "▌ Now playing").frame(height: size.height, alignment: .top)
 ///     }
 ///
 /// It takes all the space it's offered. Where none is offered, it takes its content's own size.
