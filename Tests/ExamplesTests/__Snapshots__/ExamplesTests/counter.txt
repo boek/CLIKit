@@ -1,0 +1,4 @@
+
+  Count: 0
+
+  ↑/+ up   ↓/- down   space auto   r reset   q quit

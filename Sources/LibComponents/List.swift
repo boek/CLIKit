@@ -1,0 +1,92 @@
+public import LibTerminal
+
+/// A scrolling list with one selected item, moved with arrow, page, and vim-style keys.
+///
+/// The list holds only its items and selection. How tall it is comes from your layout, passed in
+/// when handling keys (so page keys move a screenful) and when drawing. It draws only the rows that
+/// fit, keeping the selection near the middle, and leaves each row to the caller:
+///
+///     let height = layout.listHeight
+///     if model.albums.handle(key, pageSize: height) { return nil }
+///     ...
+///     model.albums.view(height: height) { album, isSelected in
+///         (isSelected ? "› " : "  ") + album.title
+///     }
+public struct List<Item> {
+    /// The keys a list responds to. Replace or disable bindings to change them.
+    public struct Keys: Hashable, Sendable {
+        public var up = KeyBinding(.up, .character("k"), help: "↑/k", "up")
+        public var down = KeyBinding(.down, .character("j"), help: "↓/j", "down")
+        public var pageUp = KeyBinding(.pageUp, help: "pgup", "page up")
+        public var pageDown = KeyBinding(.pageDown, help: "pgdn", "page down")
+        public var top = KeyBinding(.home, .character("g"), help: "g/home", "top")
+        public var bottom = KeyBinding(.end, .character("G"), help: "G/end", "bottom")
+
+        public init() {}
+    }
+
+    public var items: [Item] {
+        didSet { selection = clamped(selection) }
+    }
+
+    /// The selected index. It's kept within the items, and is 0 when there are none.
+    public var selection: Int {
+        didSet { selection = clamped(selection) }
+    }
+
+    public var keys = Keys()
+
+    public init(_ items: [Item] = []) {
+        self.items = items
+        selection = 0
+    }
+
+    public var selectedItem: Item? {
+        items.indices.contains(selection) ? items[selection] : nil
+    }
+
+    public var isEmpty: Bool { items.isEmpty }
+
+    /// Applies a key press, returning false if the list doesn't use it. Page keys move `pageSize`
+    /// rows, normally the height the list is drawn at.
+    public mutating func handle(_ key: Key, pageSize: Int) -> Bool {
+        let page = max(1, pageSize)
+        switch key {
+        case keys.up: selection -= 1
+        case keys.down: selection += 1
+        case keys.pageUp: selection -= page
+        case keys.pageDown: selection += page
+        case keys.top: selection = 0
+        case keys.bottom: selection = items.count - 1
+        default: return false
+        }
+        return true
+    }
+
+    /// The indices of the rows shown at `height`: all of them if they fit, otherwise a window that
+    /// keeps the selection near the middle.
+    public func visibleRange(height: Int) -> Range<Int> {
+        guard height > 0, !items.isEmpty else { return 0..<0 }
+        guard items.count > height else { return 0..<items.count }
+        let start = min(max(0, selection - height / 2), items.count - height)
+        return start..<(start + height)
+    }
+
+    /// One line per visible item, drawn by `row` with the item and whether it's selected.
+    public func view(height: Int, _ row: (Item, Bool) -> String) -> String {
+        visibleRange(height: height).map { row(items[$0], $0 == selection) }.joined(separator: "\n")
+    }
+
+    /// Like ``view(height:_:)``, also passing each item's index.
+    public func view(height: Int, _ row: (Item, Int, Bool) -> String) -> String {
+        visibleRange(height: height).map { row(items[$0], $0, $0 == selection) }.joined(separator: "\n")
+    }
+
+    private func clamped(_ index: Int) -> Int {
+        min(max(0, index), max(0, items.count - 1))
+    }
+}
+
+extension List: Equatable where Item: Equatable {}
+extension List: Hashable where Item: Hashable {}
+extension List: Sendable where Item: Sendable {}

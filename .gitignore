@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# Swift Package Manager
+.build/
+/Packages
+.swiftpm/
+Package.resolved
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcodeproj/project.xcworkspace/
+*.xcscmblueprint
+*.xccheckout
+
+# Credentials
+.netrc
+
+# Editors
+.vscode/
+.idea/
+*.swp

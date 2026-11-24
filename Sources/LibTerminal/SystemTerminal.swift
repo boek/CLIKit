@@ -1,0 +1,147 @@
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+
+public extension Terminal {
+    /// The process's standard input, output, and error streams.
+    static var system: Terminal {
+        system(input: .standardInput, output: .standardOutput, error: .standardError)
+    }
+
+    internal static func system(input: FileHandle, output: FileHandle, error: FileHandle) -> Terminal {
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        let beginKeyInput: (() throws -> (() throws -> Void))? = input.enterKeyMode
+        let wait: ((Duration) throws -> Bool)? = input.waitForInput
+        let observeSignal: SignalObserver? = observeSystemSignal
+        #else
+        let beginKeyInput: (() throws -> (() throws -> Void))? = nil
+        let wait: ((Duration) throws -> Bool)? = nil
+        let observeSignal: SignalObserver? = nil
+        #endif
+        return Terminal(
+            stdin: Input(tty: { input.isTerminal }, beginKeyInput: beginKeyInput, wait: wait, read: input.readChunk),
+            stdout: systemOutput(output),
+            stderr: systemOutput(error),
+            observeSignal: observeSignal
+        )
+    }
+
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    private static func observeSystemSignal(_ kind: Signal, _ handler: @escaping @Sendable () -> Void) -> () -> Void {
+        let number: Int32 = switch kind {
+        case .windowSizeChanged: SIGWINCH
+        case .interrupt: SIGINT
+        case .terminate: SIGTERM
+        }
+        // Dispatch sources only observe signals; ignore the default action so delivery
+        // does not end the process. SIGWINCH is ignored by default.
+        let previous = number == SIGWINCH ? nil : signal(number, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+        source.setEventHandler(handler: handler)
+        source.resume()
+        return {
+            source.cancel()
+            if let previous { _ = signal(number, previous) }
+        }
+    }
+    #endif
+
+    private static func systemOutput(_ handle: FileHandle) -> Output {
+        Output(
+            tty: { handle.isTerminal },
+            write: { try handle.write(contentsOf: $0) },
+            windowSize: { handle.terminalSize }
+        )
+    }
+}
+
+private extension FileHandle {
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    func enterKeyMode() throws -> () throws -> Void {
+        var original = termios()
+        guard tcgetattr(fileDescriptor, &original) == 0 else { throw terminalError() }
+        var mode = original
+        cfmakeraw(&mode)
+        // Keep newline handling for output on the same terminal.
+        mode.c_oflag = original.c_oflag
+        try setTerminalMode(mode)
+        // Discard unread TUI keystrokes before returning the terminal to the shell.
+        return { try self.setTerminalMode(original, action: TCSAFLUSH) }
+    }
+
+    func setTerminalMode(_ mode: termios, action: Int32 = TCSANOW) throws {
+        var mode = mode
+        while tcsetattr(fileDescriptor, action, &mode) == -1 {
+            let error = terminalError()
+            if error.code != .EINTR { throw error }
+        }
+    }
+
+    func waitForInput(_ timeout: Duration) throws -> Bool {
+        let (seconds, attoseconds) = timeout.components
+        let milliseconds = Int32(clamping: seconds * 1000 + attoseconds / 1_000_000_000_000_000)
+        var descriptor = pollfd(fd: fileDescriptor, events: Int16(POLLIN), revents: 0)
+        while true {
+            let ready = poll(&descriptor, 1, milliseconds)
+            if ready >= 0 { return ready > 0 }
+            let error = terminalError()
+            if error.code != .EINTR { throw error }
+        }
+    }
+
+    func terminalError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+    #endif
+
+    var terminalSize: Terminal.Size {
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        var size = winsize()
+        while ioctl(fileDescriptor, UInt(TIOCGWINSZ), &size) == -1 {
+            if errno != EINTR { return Terminal.Size(rows: 0, columns: 0) }
+        }
+        return Terminal.Size(rows: Int(size.ws_row), columns: Int(size.ws_col))
+        #else
+        return Terminal.Size(rows: 0, columns: 0)
+        #endif
+    }
+
+    var isTerminal: Bool {
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        isatty(fileDescriptor) == 1
+        #else
+        false
+        #endif
+    }
+
+    func readChunk(_ count: Int) throws -> Data {
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        var buffer = Data(count: count)
+        // A single read returns available input even if the pipe or TTY remains open.
+        while true {
+            let length = buffer.withUnsafeMutableBytes {
+                #if canImport(Darwin)
+                Darwin.read(fileDescriptor, $0.baseAddress, count)
+                #elseif canImport(Glibc)
+                Glibc.read(fileDescriptor, $0.baseAddress, count)
+                #else
+                Musl.read(fileDescriptor, $0.baseAddress, count)
+                #endif
+            }
+            if length >= 0 {
+                buffer.count = length
+                return buffer
+            }
+            let error = errno
+            if error != EINTR { throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO) }
+        }
+        #else
+        return try read(upToCount: count) ?? Data()
+        #endif
+    }
+}
