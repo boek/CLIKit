@@ -5,12 +5,16 @@ public import LibTUI
 ///
 /// Set ``height`` to the rows the list has on screen, for example when the window resizes. Page keys
 /// move that far, and the list draws only the rows that fit, keeping the selection near the middle.
-/// Each row is left to the caller:
+/// Each row is left to the caller. Rows are tagged as mouse regions, so ``index(at:)`` finds the
+/// item under the pointer:
 ///
 ///     case .resized(let size):
 ///         model.albums.height = size.rows - 2
 ///     case .key(let key):
 ///         if model.albums.handle(key) { return nil }
+///     ...
+///     case .mouse(let event) where event.action == .press:
+///         if let index = model.albums.index(at: event) { model.albums.selection = index }
 ///     ...
 ///     model.albums.view { album, isSelected in
 ///         Text((isSelected ? "› " : "  ") + album.title).bold(isSelected)
@@ -42,10 +46,30 @@ public struct List<Item> {
 
     public var keys = Keys()
 
+    /// The identity the list's rows are tagged with. Unique to each new list unless you pass one.
+    public var id: ComponentID
+
     public init(_ items: [Item] = [], height: Int? = nil) {
+        self.init(items, height: height, id: .unique())
+    }
+
+    /// A list whose rows are tagged with `id`, for a list that's recreated but should keep claiming
+    /// clicks the same way.
+    public init(_ items: [Item] = [], height: Int? = nil, id: some Hashable & Sendable) {
+        self.init(items, height: height, id: ComponentID(id))
+    }
+
+    private init(_ items: [Item], height: Int?, id: ComponentID) {
         self.items = items
         self.height = height
+        self.id = id
         selection = 0
+    }
+
+    /// The index of the item whose row is under the pointer, in the frame last drawn, or nil. Rows
+    /// are tagged with their item's index, so this accounts for scrolling.
+    public func index(at event: MouseEvent) -> Int? {
+        event.row(of: id).flatMap { items.indices.contains($0) ? $0 : nil }
     }
 
     public var selectedItem: Item? {
@@ -81,7 +105,7 @@ public struct List<Item> {
 
     /// The visible items stacked from the top, each drawn by `row` with the item and whether it's
     /// selected. Rows should be one line high, as the window of visible items assumes: give wrapping
-    /// text a `.lineLimit(1)`.
+    /// text a `.lineLimit(1)`. Each row is a mouse region as wide as the list, for ``index(at:)``.
     public func view<Row: View>(@ViewBuilder _ row: @escaping (Item, Bool) -> Row) -> some View {
         view { item, _, isSelected in row(item, isSelected) }
     }
@@ -93,6 +117,7 @@ public struct List<Item> {
         return VStack(alignment: .leading) {
             ForEach(rows, id: \.index) { row($0.item, $0.index, $0.index == selection) }
         }
+        .lineRegions(rowRegions(id, visibleRange))
     }
 
     private func clamped(_ index: Int) -> Int {

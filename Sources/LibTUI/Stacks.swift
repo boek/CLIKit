@@ -1,5 +1,5 @@
 public import LibStyle
-import LibTerminal
+internal import LibTerminal
 
 /// Arranges views top to bottom.
 ///
@@ -113,6 +113,28 @@ struct StackNode: LayoutNode {
         }
     }
 
+    func regions(_ size: CellSize) -> [Region] {
+        let sizes = childSizes(for: Proposal(width: size.width, height: size.height))
+        var regions: [Region] = []
+        var along = 0
+        for (child, childSize) in zip(children, sizes) {
+            let placed: (x: Int, y: Int)
+            switch axis {
+            case .vertical:
+                let x = origin(of: childSize, in: CellSize(width: size.width, height: childSize.height),
+                               alignment: Alignment(horizontal: alignment.horizontal, vertical: .top)).x
+                placed = (x, along)
+            case .horizontal:
+                let y = origin(of: childSize, in: CellSize(width: childSize.width, height: size.height),
+                               alignment: Alignment(horizontal: .leading, vertical: alignment.vertical)).y
+                placed = (along, y)
+            }
+            regions += child.regions(childSize).placed(at: placed, within: size)
+            along += length(childSize) + spacing
+        }
+        return regions
+    }
+
     // MARK: Sharing out space
 
     private var gaps: Int { spacing * max(0, children.count - 1) }
@@ -198,6 +220,109 @@ private extension Position {
         case .start: .top
         case .center: .center
         case .end: .bottom
+        }
+    }
+}
+
+/// Layers views on top of each other, back to front: each later view is drawn over the earlier
+/// ones, covering every cell inside its frame, spaces included.
+///
+///     ZStack(alignment: .bottomTrailing) {
+///         library
+///         Text(" Saved ").reverse()
+///     }
+///
+/// The stack is as large as its largest child, and each child is placed in it by `alignment`.
+/// Mouse regions under a later view don't receive the pointer, so a click on a popup never reaches
+/// the view beneath it.
+public struct ZStack<Content: View>: View {
+    public typealias Body = Never
+    let alignment: Alignment
+    let content: Content
+
+    public init(alignment: Alignment = .center, @ViewBuilder content: () -> Content) {
+        self.alignment = alignment
+        self.content = content()
+    }
+}
+
+extension ZStack: PrimitiveView {
+    func makeNode() -> any LayoutNode {
+        LayerNode(base: nil, layers: makeNodes(content), alignment: alignment)
+    }
+}
+
+extension View {
+    /// Draws `content` on top of this view, placed by `alignment`, without changing its layout:
+    /// the result is the size of this view, and `content` is offered that size.
+    ///
+    ///     screen.overlay(alignment: .bottom) {
+    ///         if model.console.isOpen {
+    ///             ConsoleView(model.console).frame(height: 10).background(.black)
+    ///         }
+    ///     }
+    ///
+    /// The overlay covers every cell inside its frame, spaces included. When `content` is empty,
+    /// the view draws exactly as it would without the overlay.
+    public func overlay<Overlay: View>(alignment: Alignment = .center, @ViewBuilder content: () -> Overlay) -> some View {
+        OverlayView(base: self, overlay: content(), alignment: alignment)
+    }
+}
+
+struct OverlayView<Base: View, Overlay: View>: View, PrimitiveView {
+    typealias Body = Never
+    let base: Base
+    let overlay: Overlay
+    let alignment: Alignment
+
+    func makeNode() -> any LayoutNode {
+        let layers = makeNodes(overlay)
+        let layer: [any LayoutNode] = switch layers.count {
+        case 0: []
+        case 1: layers
+        default: [StackNode(axis: .vertical, alignment: .center, spacing: 0, children: layers)]
+        }
+        return LayerNode(base: LibTUI.makeNode(base), layers: layer, alignment: alignment)
+    }
+}
+
+/// Layers drawn back to front. With a base, the base alone decides the size and the layers are
+/// offered it, as for an overlay; without one, the largest layer decides, as for a ZStack.
+struct LayerNode: LayoutNode {
+    let base: (any LayoutNode)?
+    let layers: [any LayoutNode]
+    let alignment: Alignment
+
+    func size(for proposal: Proposal) -> CellSize {
+        if let base { return base.size(for: proposal) }
+        let sizes = layers.map { $0.size(for: proposal) }
+        return CellSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func render(_ size: CellSize) -> [String] {
+        var lines = base?.render(size) ?? blank(size)
+        for (layer, frame) in placedLayers(in: size) {
+            lines = composite(layer.render(CellSize(width: frame.width, height: frame.height)), over: lines,
+                              at: (frame.x, frame.y), width: size.width)
+        }
+        return lines
+    }
+
+    func regions(_ size: CellSize) -> [Region] {
+        var regions = base?.regions(size) ?? []
+        for (layer, frame) in placedLayers(in: size) {
+            regions = regions.covered(by: frame)
+                + layer.regions(CellSize(width: frame.width, height: frame.height)).placed(at: (frame.x, frame.y), within: size)
+        }
+        return regions
+    }
+
+    /// Each layer and the cells it covers: its size for the proposal of `size`, cut to `size`.
+    private func placedLayers(in size: CellSize) -> [(any LayoutNode, CellRect)] {
+        layers.map { layer in
+            let chosen = layer.size(for: Proposal(width: size.width, height: size.height))
+            let fitted = CellSize(width: min(chosen.width, size.width), height: min(chosen.height, size.height))
+            return (layer, CellRect(fitted, at: origin(of: fitted, in: size, alignment: alignment)))
         }
     }
 }

@@ -28,7 +28,7 @@ public import LibTerminal
 /// Without a subcommand, `greet` runs this program. A command with subcommands takes options and
 /// flags rather than positional arguments, which would be mistaken for subcommand names.
 ///
-/// CLIKit supplies the command's `run()`: it runs the program on the system terminal and exits with
+/// CLIKit supplies `main()` and the command's `run()`: they run the program on the system terminal and exit with
 /// 0 on quit, 130 on interrupt, the status given to ``Command/exit(_:message:)``, or 1 after printing
 /// any other error. Parsing errors exit with ArgumentParser's status, 64, after printing usage.
 ///
@@ -39,6 +39,11 @@ public protocol MainProgram: Program, AsyncParsableCommand {
     /// ``ProgramOptions``' defaults. The program runs on the terminal it's launched on, whatever
     /// `terminal` this holds.
     var options: ProgramOptions { get }
+
+    /// Called once when the executable starts, before the command line is parsed, for work that must
+    /// happen before anything else, such as re-executing the process. Does nothing by default.
+    /// Program work, including anything that can fail, belongs in commands instead.
+    static func willLaunch()
 }
 
 /// Ends a program with an exit status and an optional message, thrown by `run` after
@@ -56,6 +61,16 @@ public struct Exit: Error, Equatable, Sendable {
 
 public extension MainProgram {
     var options: ProgramOptions { ProgramOptions() }
+
+    static func willLaunch() {}
+
+    /// The executable's entry point: calls ``willLaunch()``, then parses the process's arguments
+    /// and runs the command they choose on the system terminal, exiting with its status.
+    static func main() async {
+        willLaunch()
+        let status = await launch(terminal: .system)
+        Foundation.exit(status)
+    }
 
     /// Runs the program on the system terminal. ArgumentParser calls this after parsing the command
     /// line; it reports how the program ended and throws `ExitCode` for a nonzero status.

@@ -231,3 +231,38 @@ private struct Greeter: MainProgram {
         try await TestTerminal().run(Greeter.self, arguments: ["--nope"])
     }
 }
+
+// MARK: Inspecting commands
+
+@Test func commandsListTheirControlSequencesAndQueriesInOrder() {
+    let command: Command<String>? = .batch(
+        .writeControlSequence("a"),
+        .sequence(.query(.backgroundColor) { _ in nil }, .writeControlSequence("b")),
+        .message("ignored"),
+        .query(.kittyGraphics) { _ in nil }
+    )
+    #expect(command.controlSequences == ["a", "b"])
+    #expect(command.queries == [.backgroundColor, .kittyGraphics])
+
+    let none: Command<String>? = nil
+    #expect(none.controlSequences.isEmpty && none.queries.isEmpty && !none.quits)
+}
+
+@Test func commandsTellWhetherTheyQuit() {
+    #expect(Command<String>.quit.quits)
+    #expect(Command<String>.sequence(.message("bye"), .quit).quits, "Quitting after other commands")
+    #expect(Command<String>.exit(2, message: "no").exit == Exit(2, message: "no"))
+    #expect(Command<String>.exit(2).quits)
+    #expect(!Command<String>.message("stay").quits)
+    #expect(Command<String>.quit.exit == nil)
+}
+
+@Test func commandsRunTheirWorkInOrder() async {
+    let command: Command<String>? = .sequence(
+        .message("one"),
+        .batch(Command { "two" }, Command { nil }, .quit),
+        Command { "three" }
+    )
+    #expect(await command.messages() == ["one", "two", "three"])
+    #expect(await Command<String>.message("only").messages() == ["only"])
+}

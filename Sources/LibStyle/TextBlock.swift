@@ -98,17 +98,60 @@ public enum TextBlock {
         var active: [String] = []
         return lines.map { line in
             let prefix = active.joined()
-            for piece in SGR.pieces(line) {
-                guard case .sequence(let parameters) = piece else { continue }
-                if let reset = parameters.lastIndex(where: \.isReset) {
-                    active = SGR.sequence(Array(parameters[(reset + 1)...])).map { [$0] } ?? []
-                } else if parameters.isEmpty {
-                    active = []
-                } else if let sequence = SGR.sequence(parameters) {
-                    active.append(sequence)
+            track(line, in: &active)
+            return prefix + line + (active.isEmpty ? "" : ANSI.reset)
+        }
+    }
+
+    /// Columns `start..<end` of a line, as a line of its own: it begins with the styles in effect
+    /// at `start` and resets at its end if any are still on, so it can be drawn anywhere. A wide
+    /// character cut by either edge becomes spaces for the columns inside the slice. The result is
+    /// narrower than `end - start` only when the line is.
+    public static func slice(_ line: String, from start: Int, to end: Int) -> String {
+        let start = max(0, start)
+        guard end > start else { return "" }
+        var active: [String] = []
+        var result = ""
+        var started = false
+        var column = 0
+        func begin() {
+            guard !started else { return }
+            started = true
+            result = active.joined()
+        }
+        for segment in ANSI.segments(line) {
+            switch segment {
+            case .escape(let escape):
+                // Escapes before the first character only change the styles it starts with.
+                if column >= end { continue }
+                if started { result += escape }
+                track(escape, in: &active)
+            case .character(let character, let width):
+                if column >= end { break }
+                defer { column += width }
+                guard column + width > start else { continue }
+                begin()
+                if column < start || column + width > end {
+                    result += spaces(min(column + width, end) - max(column, start))
+                } else {
+                    result.append(character)
                 }
             }
-            return prefix + line + (active.isEmpty ? "" : ANSI.reset)
+        }
+        return started && !active.isEmpty ? result + ANSI.reset : result
+    }
+
+    /// Updates the SGR sequences in effect, `active`, with those in `text`.
+    private static func track(_ text: String, in active: inout [String]) {
+        for piece in SGR.pieces(text) {
+            guard case .sequence(let parameters) = piece else { continue }
+            if let reset = parameters.lastIndex(where: \.isReset) {
+                active = SGR.sequence(Array(parameters[(reset + 1)...])).map { [$0] } ?? []
+            } else if parameters.isEmpty {
+                active = []
+            } else if let sequence = SGR.sequence(parameters) {
+                active.append(sequence)
+            }
         }
     }
 

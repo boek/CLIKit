@@ -2,7 +2,7 @@ import Foundation
 public import LibTerminal
 
 /// Requests the runtime handles itself rather than passing to `update`.
-enum ProgramControl: Sendable, Equatable {
+package enum ProgramControl: Sendable, Equatable {
     case quit
     case interrupt
     case exit(Exit)
@@ -23,7 +23,7 @@ enum ProgramControl: Sendable, Equatable {
 /// Commands run concurrently with the program and usually produce one message that is
 /// delivered to `update`. Outstanding commands are cancelled when the program exits.
 public struct Command<Message: Sendable>: Sendable {
-    enum Operation: Sendable {
+    package enum Operation: Sendable {
         case perform(@Sendable () async -> Message?)
         case batch([Command])
         case sequence([Command])
@@ -31,20 +31,52 @@ public struct Command<Message: Sendable>: Sendable {
         case query(TerminalQuery, timeout: Duration, @Sendable (TerminalReply?) -> Message?)
     }
 
-    let operation: Operation
+    package let operation: Operation
+    /// Where the work was created, so traces can say which command it is.
+    let origin: SourceLocation?
 
-    init(_ operation: Operation) {
+    init(_ operation: Operation, origin: SourceLocation? = nil) {
         self.operation = operation
+        self.origin = origin
     }
 
     /// Runs asynchronous work and delivers its message, if any.
-    public init(_ perform: @escaping @Sendable () async -> Message?) {
-        operation = .perform(perform)
+    public init(
+        _ perform: @escaping @Sendable () async -> Message?,
+        fileID: StaticString = #fileID,
+        line: UInt = #line
+    ) {
+        self.init(.perform(perform), origin: SourceLocation(fileID: fileID, line: line))
+    }
+
+    /// Runs work that can fail, delivering the message it returns or, if it throws, the message
+    /// `failure` makes from the error:
+    ///
+    ///     Command(catching: { .searched(try await music.search(term)) },
+    ///             failure: { error in .searchFailed(describe(error)) })
+    ///
+    /// Like other commands, it's cancelled when the program exits: a `CancellationError` then
+    /// delivers nothing, and no message is delivered after cancellation either way.
+    public init(
+        catching perform: @escaping @Sendable () async throws -> Message?,
+        failure: @escaping @Sendable (any Error) -> Message?,
+        fileID: StaticString = #fileID,
+        line: UInt = #line
+    ) {
+        self.init({
+            do {
+                return try await perform()
+            } catch is CancellationError {
+                return nil
+            } catch {
+                return Task.isCancelled ? nil : failure(error)
+            }
+        }, fileID: fileID, line: line)
     }
 
     /// Delivers a message without doing any other work.
-    public static func message(_ message: Message) -> Command {
-        Command { message }
+    public static func message(_ message: Message, fileID: StaticString = #fileID, line: UInt = #line) -> Command {
+        Command({ message }, fileID: fileID, line: line)
     }
 
     /// Runs commands concurrently with no ordering guarantees.
@@ -68,21 +100,25 @@ public struct Command<Message: Sendable>: Sendable {
     /// Delivers a message once after `duration`. Return another tick from `update` to repeat it.
     public static func tick(
         _ duration: Duration,
+        fileID: StaticString = #fileID,
+        line: UInt = #line,
         _ message: @escaping @Sendable (Date) -> Message?
     ) -> Command {
-        Command {
+        Command({
             do { try await Task.sleep(for: duration) } catch { return nil }
             return message(Date())
-        }
+        }, fileID: fileID, line: line)
     }
 
     /// Like `tick`, but fires at the next multiple of `interval` on the system clock, so
     /// repeated ticks stay aligned (for example, at the top of each second).
     public static func every(
         _ interval: Duration,
+        fileID: StaticString = #fileID,
+        line: UInt = #line,
         _ message: @escaping @Sendable (Date) -> Message?
     ) -> Command {
-        Command {
+        Command({
             let (seconds, attoseconds) = interval.components
             let length = Double(seconds) + Double(attoseconds) / 1e18
             guard length > 0 else { return message(Date()) }
@@ -90,7 +126,7 @@ public struct Command<Message: Sendable>: Sendable {
             let next = ((now / length).rounded(.down) + 1) * length
             do { try await Task.sleep(for: .seconds(next - now)) } catch { return nil }
             return message(Date(timeIntervalSince1970: next))
-        }
+        }, fileID: fileID, line: line)
     }
 
     /// Stops the program after rendering its final view.
@@ -152,7 +188,7 @@ public struct Command<Message: Sendable>: Sendable {
     ) -> Command<Other> {
         switch operation {
         case .perform(let perform):
-            Command<Other> { await perform().map(transform) }
+            Command<Other>(.perform { await perform().map(transform) }, origin: origin)
         case .batch(let commands):
             Command<Other>(.batch(commands.map { $0.map(transform) }))
         case .sequence(let commands):
@@ -161,6 +197,51 @@ public struct Command<Message: Sendable>: Sendable {
             Command<Other>(.control(control))
         case .query(let query, let timeout, let message):
             Command<Other>(.query(query, timeout: timeout, { message($0).map(transform) }))
+        }
+    }
+}
+
+/// Where a command was created in the program's source.
+struct SourceLocation: Sendable {
+    let fileID: StaticString
+    let line: UInt
+}
+
+extension Command: CustomStringConvertible {
+    /// A summary for traces: the kind of command, where closures were created, and for batches and
+    /// sequences, what they contain. Control sequences are summarized by length.
+    public var description: String {
+        switch operation {
+        case .perform:
+            origin.map { "perform (\($0.fileID):\($0.line))" } ?? "perform"
+        case .batch(let commands):
+            "batch(" + commands.map(\.description).joined(separator: ", ") + ")"
+        case .sequence(let commands):
+            "sequence(" + commands.map(\.description).joined(separator: ", ") + ")"
+        case .query(let query, _, _):
+            "query(\(query))"
+        case .control(let control):
+            control.description
+        }
+    }
+}
+
+extension ProgramControl: CustomStringConvertible {
+    package var description: String {
+        switch self {
+        case .quit: "quit"
+        case .interrupt: "interrupt"
+        case .exit(let exit): "exit(\(exit.status)" + (exit.message.map { ", \($0.debugDescription)" } ?? "") + ")"
+        case .enterAltScreen: "enterAltScreen"
+        case .exitAltScreen: "exitAltScreen"
+        case .clearScreen: "clearScreen"
+        case .hideCursor: "hideCursor"
+        case .showCursor: "showCursor"
+        case .setWindowTitle(let title): "setWindowTitle(\(title.debugDescription))"
+        case .println(let text): "println(\(text.debugDescription))"
+        case .requestWindowSize: "windowSize"
+        case .writeControlSequence(let sequence): "writeControlSequence(\(sequence.utf8.count) bytes)"
+        case .setMouseTracking(let tracking): "setMouseTracking(\(tracking.map { "\($0)" } ?? "nil"))"
         }
     }
 }

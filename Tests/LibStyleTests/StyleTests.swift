@@ -141,3 +141,20 @@ private func plainLines(_ text: String) -> [String] {
     #expect(Layout.place("ab", width: 4, height: 3, alignment: .center, vertical: .center) == "    \n ab \n    ")
     #expect(Layout.place("abcdef\n1\n2\n3", width: 3, height: 2) == "abc\n1  ")
 }
+
+// MARK: Slicing
+
+@Test func slicesKeepTheStylesInEffectAndReset() {
+    let line = "ab\(esc)[1mcd\(esc)[31mef\(esc)[0mgh"
+    #expect(TextBlock.slice(line, from: 0, to: 2) == "ab", "No styles, no reset")
+    #expect(TextBlock.slice(line, from: 3, to: 5) == "\(esc)[1md\(esc)[31me\(esc)[0m", "Starts with the style at the cut")
+    #expect(TextBlock.slice(line, from: 5, to: 8) == "\(esc)[1m\(esc)[31mf\(esc)[0mgh", "A reset inside the slice is kept")
+    #expect(TextBlock.slice(line, from: 6, to: 20) == "gh", "Narrower only when the line is")
+    #expect(TextBlock.slice(line, from: 4, to: 4).isEmpty)
+}
+
+@Test func slicesReplaceCutWideCharactersWithSpaces() {
+    #expect(TextBlock.slice("漢字漢", from: 1, to: 5) == " 字 ")
+    #expect(TextBlock.slice("漢字漢", from: 2, to: 4) == "字")
+    #expect(ANSI.displayWidth(TextBlock.slice("a漢b", from: 0, to: 2)) == 2)
+}

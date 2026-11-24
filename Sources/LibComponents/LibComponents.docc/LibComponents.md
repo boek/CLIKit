@@ -64,6 +64,25 @@ Disable a binding with ``KeyBinding/enabled(_:)`` when its action isn't availabl
 and disappears from help. Components expose their own bindings, such as ``List/keys``, which you can
 change or disable.
 
+A ``Keymap`` keeps a screen's bindings and the actions they perform in one table, so key handling and
+help both read it. Entries whose action isn't available are skipped when handling keys and hidden
+from help:
+
+```swift
+let keymap = Keymap<Action>([(Keys.select, nil), (Keys.play, .play)], pinned: [(Keys.quit, .quit)])
+keymap.action(for: key, where: isAvailable)
+Help().view(keymap, where: isAvailable)
+```
+
+### Mice and logs
+
+``List`` and ``Viewport`` tag their rows as mouse regions, so ``List/index(at:)`` and
+``Viewport/line(at:)`` find the row under the pointer, scrolling included. Each component has its
+own ``ComponentID``, so two on screen don't claim each other's clicks.
+
+For a log that keeps growing, ``Viewport/append(_:)`` adds lines without re-splitting the rest, and
+``Viewport/maximumLines`` drops the oldest. A viewport scrolled to the bottom follows new lines.
+
 ## Topics
 
 ### Components
@@ -75,4 +94,9 @@ change or disable.
 ### Keys and help
 
 - ``KeyBinding``
+- ``Keymap``
 - ``Help``
+
+### Identity
+
+- ``ComponentID``

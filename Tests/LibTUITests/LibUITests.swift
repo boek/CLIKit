@@ -202,3 +202,93 @@ private struct Item: Identifiable {
     let filled = Text("ab").frame(width: 4, alignment: .leading).background(.red)
     #expect(filled.render() == "\(esc)[41mab  \(esc)[0m", "On a view, it fills the view's area")
 }
+
+// MARK: Layers
+
+@Test func zStacksAreAsLargeAsTheirLargestChildAndDrawBackToFront() {
+    let stack = ZStack(alignment: .topLeading) {
+        "abcdef\nabcdef"
+        "XY"
+    }
+    #expect(stack.render() == "XYcdef\nabcdef")
+    #expect(ZStack { "....."; "X" }.render() == "..X..", "Centered by default")
+    #expect(ZStack(alignment: .bottomTrailing) { "...\n..."; "X" }.render() == "...\n..X")
+}
+
+@Test func laterLayersCoverTheirWholeFrameIncludingSpaces() {
+    #expect(ZStack(alignment: .leading) { "abcdef"; "X  " }.render() == "X  def")
+}
+
+@Test func overlaysKeepTheirBasesSizeAndStyles() {
+    let base = Text("abcdefghij").foregroundColor(.ansi256(204))
+    let overlaid = base.overlay { Text("XY") }
+    let red = "\(esc)[38;5;204m"
+    #expect(overlaid.render() == "\(red)abcd\(esc)[0mXY\(red)ghij\(esc)[0m", "The base's style resumes after the overlay")
+
+    let big = Text("ab").overlay(alignment: .leading) { Text("long overlay") }
+    #expect(big.render() == "l…", "Adding an overlay never changes layout; the overlay is offered the base's size")
+}
+
+@Test func overlaysCutWideCharactersIntoSpaces() {
+    #expect("漢字漢字漢".overlay(alignment: .leading) { "X" }.render() == "X 字漢字漢")
+    #expect("漢字漢字漢".overlay { "XYZ" }.render() == "漢 XYZ字漢")
+}
+
+@Test func overlaysAlignInAllNinePositions() {
+    let base = "...\n...\n..."
+    let expected: [(Alignment, String)] = [
+        (.topLeading, "X..\n...\n..."), (.top, ".X.\n...\n..."), (.topTrailing, "..X\n...\n..."),
+        (.leading, "...\nX..\n..."), (.center, "...\n.X.\n..."), (.trailing, "...\n..X\n..."),
+        (.bottomLeading, "...\n...\nX.."), (.bottom, "...\n...\n.X."), (.bottomTrailing, "...\n...\n..X"),
+    ]
+    for (alignment, result) in expected {
+        #expect(base.overlay(alignment: alignment) { "X" }.render() == result, "\(alignment)")
+    }
+}
+
+@Test func emptyOverlaysLeaveTheViewUnchanged() {
+    let base = VStack(alignment: .leading) { Text("one").bold(); Text("two").faint() }.padding(1)
+    let isOpen = false
+    #expect(base.overlay(alignment: .bottom) { if isOpen { Text("console") } }.render(width: 10) == base.render(width: 10))
+}
+
+// MARK: Mouse regions
+
+private func ids(_ view: some View, width: Int? = nil, height: Int? = nil, at column: Int, _ row: Int) -> [String] {
+    view.renderWithRegions(width: width, height: height).regions.ids(atColumn: column, row: row).map(\.description)
+}
+
+@Test func regionsArePlacedThroughPaddingFramesAndStacks() {
+    let view = VStack(alignment: .leading) {
+        Text("title").mouseRegion("title")
+        HStack(spacing: 1) {
+            Text("a").mouseRegion("a")
+            Text("bb").mouseRegion("b").padding(.leading, 2)
+        }
+        .frame(width: 10, alignment: .trailing)
+    }
+    .padding(1)
+    .mouseRegion("all")
+
+    #expect(ids(view, at: 1, 1) == ["title", "all"], "Innermost first")
+    #expect(ids(view, at: 6, 1) == ["all"], "Past the end of the title")
+    // The row is 6 wide (a, space, two of padding, bb), trailing in a frame of 10 that starts at
+    // column 1: "a" is at column 5, "bb" at 8 and 9.
+    #expect(ids(view, at: 5, 2) == ["a", "all"])
+    #expect(ids(view, at: 7, 2) == ["all"], "Padding isn't the padded view's region")
+    #expect(ids(view, at: 9, 2) == ["b", "all"])
+    #expect(ids(view, at: 0, 0) == ["all"], "Padding inside a region is part of it")
+    #expect(ids(view, width: 20, at: 15, 1).isEmpty, "Outside the view")
+}
+
+@Test func layersAboveBlockTheRegionsBeneathThem() {
+    let view = Text("0123456789").mouseRegion("base")
+        .overlay { Text("XY").mouseRegion("popup") }
+        .mouseRegion("screen")
+    #expect(ids(view, at: 4, 0) == ["popup", "screen"], "Regions around the stack still count")
+    #expect(ids(view, at: 3, 0) == ["base", "screen"])
+    #expect(ids(view, at: 6, 0) == ["base", "screen"])
+
+    let hidden = Text("abc").mouseRegion("gone").hidden()
+    #expect(ids(hidden, at: 0, 0).isEmpty, "Hidden views have no regions")
+}

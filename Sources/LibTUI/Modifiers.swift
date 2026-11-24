@@ -1,5 +1,5 @@
 public import LibStyle
-import LibTerminal
+public import LibTerminal
 
 extension View {
     // MARK: Spacing and size
@@ -67,6 +67,28 @@ extension View {
         BorderedView(content: self, border: border, sides: sides, color: color)
     }
 
+    /// Tags the cells the view is drawn in, so mouse events over them carry `id` in
+    /// `MouseEvent.regions`. Regions nest: an event lists every region under the pointer, innermost
+    /// first. Regions hidden by a layer drawn on top, such as an ``View/overlay(alignment:content:)``,
+    /// don't receive the pointer.
+    ///
+    ///     Text(" Results ").mouseRegion(Tab.results)
+    ///     ...
+    ///     case .mouse(let event) where event.action == .press:
+    ///         if let tab = event.region(Tab.self) { model.tab = tab }
+    ///
+    /// Regions are found from the frame last drawn in the alternate screen. Inline, where the
+    /// program can't tell which screen row its view starts on, events have no regions.
+    public func mouseRegion(_ id: some Hashable & Sendable) -> some View {
+        RegionView(content: self, id: RegionID(id))
+    }
+
+    /// Tags each line of the view with its own region, the full width of the view, for components
+    /// whose rows are one line high. Lines past the end of `ids` aren't tagged.
+    package func lineRegions(_ ids: [RegionID]) -> some View {
+        LineRegionsView(content: self, ids: ids)
+    }
+
     /// Keeps the view's space but draws nothing.
     public func hidden(_ isHidden: Bool = true) -> some View {
         HiddenView(content: self, isHidden: isHidden)
@@ -108,6 +130,11 @@ struct PaddedNode: LayoutNode {
             + child.render(inner).map { leading + $0 + trailing }
             + blank(CellSize(width: size.width, height: insets.bottom))
         return fit(lines, in: size)
+    }
+
+    func regions(_ size: CellSize) -> [Region] {
+        let inner = CellSize(width: max(0, size.width - horizontal), height: max(0, size.height - vertical))
+        return child.regions(inner).placed(at: (insets.leading, insets.top), within: size)
     }
 }
 
@@ -183,6 +210,12 @@ struct FrameNode: LayoutNode {
         let fitted = CellSize(width: min(content.width, size.width), height: min(content.height, size.height))
         return fit(child.render(fitted), in: size, alignment: alignment)
     }
+
+    func regions(_ size: CellSize) -> [Region] {
+        let content = child.size(for: Proposal(width: size.width, height: size.height))
+        let fitted = CellSize(width: min(content.width, size.width), height: min(content.height, size.height))
+        return child.regions(fitted).placed(at: origin(of: fitted, in: size, alignment: alignment), within: size)
+    }
 }
 
 // MARK: Style
@@ -206,6 +239,8 @@ struct StyledNode: LayoutNode {
     func render(_ size: CellSize) -> [String] {
         child.render(size).map { style.render($0) }
     }
+
+    func regions(_ size: CellSize) -> [Region] { child.regions(size) }
 }
 
 struct BorderedView<Content: View>: View, PrimitiveView {
@@ -240,6 +275,12 @@ struct BorderedNode: LayoutNode {
         let inner = CellSize(width: max(0, size.width - horizontal), height: max(0, size.height - vertical))
         return fit(TextBlock.lines(style.render(child.render(inner).joined(separator: "\n"))), in: size)
     }
+
+    func regions(_ size: CellSize) -> [Region] {
+        let inner = CellSize(width: max(0, size.width - horizontal), height: max(0, size.height - vertical))
+        let origin = (sides.contains(.leading) ? 1 : 0, sides.contains(.top) ? 1 : 0)
+        return child.regions(inner).placed(at: origin, within: size)
+    }
 }
 
 struct HiddenView<Content: View>: View, PrimitiveView {
@@ -257,4 +298,55 @@ struct HiddenNode: LayoutNode {
     let child: any LayoutNode
     func size(for proposal: Proposal) -> CellSize { child.size(for: proposal) }
     func render(_ size: CellSize) -> [String] { blank(size) }
+}
+
+// MARK: Mouse regions
+
+struct RegionView<Content: View>: View, PrimitiveView {
+    typealias Body = Never
+    let content: Content
+    let id: RegionID
+
+    func makeNode() -> any LayoutNode {
+        RegionNode(child: LibTUI.makeNode(content), id: id)
+    }
+}
+
+struct RegionNode: LayoutNode {
+    let child: any LayoutNode
+    let id: RegionID
+
+    func size(for proposal: Proposal) -> CellSize { child.size(for: proposal) }
+    func render(_ size: CellSize) -> [String] { child.render(size) }
+
+    func regions(_ size: CellSize) -> [Region] {
+        let own = CellRect(size)
+        return child.regions(size) + (own.isEmpty ? [] : [Region(id: id, rects: [own])])
+    }
+}
+
+struct LineRegionsView<Content: View>: View, PrimitiveView {
+    typealias Body = Never
+    let content: Content
+    let ids: [RegionID]
+
+    func makeNode() -> any LayoutNode {
+        LineRegionsNode(child: LibTUI.makeNode(content), ids: ids)
+    }
+}
+
+struct LineRegionsNode: LayoutNode {
+    let child: any LayoutNode
+    let ids: [RegionID]
+
+    func size(for proposal: Proposal) -> CellSize { child.size(for: proposal) }
+    func render(_ size: CellSize) -> [String] { child.render(size) }
+
+    func regions(_ size: CellSize) -> [Region] {
+        guard size.width > 0 else { return child.regions(size) }
+        let lines = ids.prefix(max(0, size.height)).enumerated().map { row, id in
+            Region(id: id, rects: [CellRect(x: 0, y: row, width: size.width, height: 1)])
+        }
+        return child.regions(size) + lines
+    }
 }

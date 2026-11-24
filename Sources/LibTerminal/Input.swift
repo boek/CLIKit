@@ -30,18 +30,57 @@ public struct MouseEvent: Hashable, Sendable {
     public var column: Int
     public var row: Int
     public var modifiers: Key.Modifiers
+    /// The mouse regions under the pointer in the most recently drawn frame, innermost first, as
+    /// tagged with LibTUI's `mouseRegion(_:)`. Filled in by the runtime before the event reaches
+    /// `update`; empty when nothing tagged is under the pointer.
+    public var regions: [RegionID]
 
-    public init(_ action: Action, _ button: Button, column: Int, row: Int, modifiers: Key.Modifiers = []) {
+    public init(_ action: Action, _ button: Button, column: Int, row: Int, modifiers: Key.Modifiers = [], regions: [RegionID] = []) {
         self.action = action
         self.button = button
         self.column = column
         self.row = row
         self.modifiers = modifiers
+        self.regions = regions
     }
 
     public var isWheel: Bool {
         [.wheelUp, .wheelDown, .wheelLeft, .wheelRight].contains(button)
     }
+
+    /// Whether the pointer is over the region tagged `id`.
+    ///
+    ///     if event.isOver(Tab.results) { ... }
+    public func isOver(_ id: some Hashable & Sendable) -> Bool {
+        regions.contains(RegionID(id))
+    }
+
+    /// The innermost region under the pointer whose tag is a `T`, for tags that carry a value:
+    ///
+    ///     if let tab = event.region(Tab.self) { model.tab = tab }
+    public func region<T: Hashable & Sendable>(_ type: T.Type) -> T? {
+        regions.lazy.compactMap { $0.value as? T }.first
+    }
+}
+
+/// The tag of a mouse region: any hashable, sendable value, compared by type and value.
+public struct RegionID: Hashable, Sendable, CustomStringConvertible {
+    public let value: any Hashable & Sendable
+
+    public init(_ value: some Hashable & Sendable) {
+        // Don't wrap a RegionID in another.
+        self.value = (value as? RegionID)?.value ?? value
+    }
+
+    public static func == (lhs: RegionID, rhs: RegionID) -> Bool {
+        AnyHashable(lhs.value) == AnyHashable(rhs.value)
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(AnyHashable(value))
+    }
+
+    public var description: String { String(describing: value) }
 }
 
 /// An answer the terminal sends to a query.

@@ -23,15 +23,16 @@ A command is work for the runtime to do after an update. Most produce one messag
 ```swift
 case .search(let term):
     model.isSearching = true
-    return Command {
-        do { return .results(try await catalog.search(term)) }
-        catch { return .failed(error.localizedDescription) }
-    }
+    return Command(catching: { .results(try await catalog.search(term)) },
+                   failure: { .failed($0.localizedDescription) })
 ```
+
+``Command/init(catching:failure:fileID:line:)`` turns a thrown error into a message; work that can't
+fail uses ``Command/init(_:fileID:line:)``.
 
 Combine commands with ``Command/batch(_:)-(Command?...)`` to run them concurrently or
 ``Command/sequence(_:)-(Command?...)`` to run them one after another. Use
-``Command/tick(_:_:)`` for timers, ``Command/query(_:timeout:_:)`` to ask the terminal a question,
+``Command/tick(_:fileID:line:_:)`` for timers, ``Command/query(_:timeout:_:)`` to ask the terminal a question,
 and controls like ``Command/quit`` to manage the program itself. Commands still running when the
 program exits are cancelled.
 
@@ -42,8 +43,9 @@ in the command's closure. The program is configuration; the model is state.
 
 Subscriptions deliver input for the whole life of the program: ``Subscription/keys(_:)``,
 ``Subscription/paste(_:)``, ``Subscription/mouse(_:)``, ``Subscription/focus(_:)``,
-``Subscription/windowSize(_:)``, timers with ``Subscription/every(_:_:)``, or any asynchronous source
-with ``Subscription/init(_:)``.
+``Subscription/windowSize(_:)``, timers with ``Subscription/every(_:_:)``, each element of an
+`AsyncSequence` with ``Subscription/stream(_:_:)``, or any asynchronous source with
+``Subscription/init(_:)``.
 
 ## Sizes from the window
 
@@ -72,6 +74,17 @@ model.items.view { item, isSelected in … }
 Because keys and drawing read the same stored height, paging, scrolling, and hit-testing always
 match what's drawn. The starting size is delivered before the first frame, so the first frame is
 already sized to the window.
+
+## Tracing
+
+Set ``ProgramOptions/trace`` to see what a program does: each message before `update`, each command
+as it starts, how long each frame took, and subscriptions that failed, as ``TraceEvent``s. Events
+reach the hook in order on a task of their own, so logging never slows the program down, and
+nothing is described when there's no hook.
+
+```swift
+ProgramOptions(trace: { event in Log.write("\(event)") })
+```
 
 ## Rendering
 

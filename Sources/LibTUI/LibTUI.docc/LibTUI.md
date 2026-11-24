@@ -47,6 +47,9 @@ size; each child chooses its own size within it; the parent places the child.
   sets limits, and `maxWidth: .max` fills whatever is offered.
 - ``GeometryReader`` builds its content from the size it's offered, and takes all of it.
 - ``WidthReader`` builds its content from the width it's offered, and takes only what the content needs.
+- ``ZStack`` and ``View/overlay(alignment:content:)`` draw views on top of others. Each layer covers
+  every cell in its frame, and styles on either side of it carry on. An overlay never changes the
+  layout of the view beneath it.
 
 A view chooses its own size within the space it's offered, so a short view in a tall window leaves
 the rest empty. To fill the window, use a flexible frame or a ``Spacer``.
@@ -56,6 +59,12 @@ the rest empty. To fill the window, use a flexible frame or a ``Spacer``.
 A `String` is a view of its lines exactly as written: it doesn't wrap, and it's clipped if offered
 less space. Strings let existing code join a layout, including text that already contains escape
 sequences, such as LibComponents views, LibStyle output, or images drawn with characters.
+
+### Mouse regions
+
+Tag a view with ``View/mouseRegion(_:)`` and LibCLI tells you when the mouse is over it: mouse events
+carry the tags under the pointer in the frame last drawn, innermost first. Layers hide the regions
+beneath them, so a click on a popup never reaches the view underneath.
 
 ### Styling
 
@@ -79,6 +88,7 @@ outer style resumes after them. For anything else LibStyle can do, use ``View/st
 
 - ``VStack``
 - ``HStack``
+- ``ZStack``
 - ``ForEach``
 - ``Group``
 - ``GeometryReader``

@@ -41,6 +41,14 @@ extension View {
         let size = node.size(for: Proposal(width: width, height: height))
         return node.render(size).joined(separator: "\n")
     }
+
+    /// Like ``render(width:height:)``, also returning where each mouse region was drawn, relative
+    /// to the top-left corner.
+    package func renderWithRegions(width: Int? = nil, height: Int? = nil) -> (text: String, regions: [Region]) {
+        let node = makeNode(self)
+        let size = node.size(for: Proposal(width: width, height: height))
+        return (node.render(size).joined(separator: "\n"), node.regions(size))
+    }
 }
 
 /// A view that does nothing and takes no space.

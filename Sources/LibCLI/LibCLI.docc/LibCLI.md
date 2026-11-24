@@ -58,6 +58,7 @@ LibCLI is one of a family of libraries:
 - ``Program``
 - ``MainProgram``
 - ``ProgramOptions``
+- ``TraceEvent``
 
 ### Doing work
 

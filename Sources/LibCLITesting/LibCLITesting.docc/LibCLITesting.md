@@ -62,6 +62,19 @@ after a program quits, ``TestTerminal/screen`` shows what's left in the user's s
 ``Snapshots`` compares text with reference files stored beside the test. A missing reference is
 recorded on the first run, and `SNAPSHOT_RECORD=1` re-records them all after an intentional change.
 
+### Checking commands
+
+Test `update` directly by inspecting the command it returns, optional or not:
+``InspectableCommand/controlSequences``, ``InspectableCommand/queries``,
+``InspectableCommand/quits``, ``InspectableCommand/exit``, and ``InspectableCommand/messages()``,
+which runs the command's work and returns the messages it produces.
+
+```swift
+let command = program.update(&model, .key(.enter))
+#expect(await command.messages() == [.searched(["Abbey Road"])])
+#expect(!command.quits)
+```
+
 ## Topics
 
 ### Running programs
@@ -72,3 +85,4 @@ recorded on the first run, and `SNAPSHOT_RECORD=1` re-records them all after an 
 
 - ``Screen``
 - ``Snapshots``
+- ``InspectableCommand``

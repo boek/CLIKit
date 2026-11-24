@@ -57,6 +57,13 @@ public struct ProgramOptions {
     /// The colors the terminal can show. Views can use any colors; the renderer converts them to
     /// this profile. When nil, it's detected from the environment and whether stdout is a terminal.
     public var colorProfile: ColorProfile?
+    /// Called with each message, command, frame, and subscription failure, for logging or a debug
+    /// console. It's called in order on a task of its own, so it never holds up the program; `run`
+    /// returns once it has seen every event. When nil, the default, nothing is traced, and no
+    /// descriptions are built.
+    ///
+    ///     ProgramOptions(trace: { event in Log.write("\(event)") })
+    public var trace: (@Sendable (TraceEvent) -> Void)?
 
     public init(
         terminal: Terminal = .system,
@@ -66,7 +73,8 @@ public struct ProgramOptions {
         bracketedPaste: Bool = true,
         mouse: MouseTracking? = nil,
         reportsFocus: Bool = false,
-        colorProfile: ColorProfile? = nil
+        colorProfile: ColorProfile? = nil,
+        trace: (@Sendable (TraceEvent) -> Void)? = nil
     ) {
         self.terminal = terminal
         self.altScreen = altScreen
@@ -76,6 +84,7 @@ public struct ProgramOptions {
         self.mouse = mouse
         self.reportsFocus = reportsFocus
         self.colorProfile = colorProfile
+        self.trace = trace
     }
 }
 
@@ -116,8 +125,19 @@ public extension Program {
         isolation: isolated (any Actor)? = #isolation
     ) async throws -> Model {
         var loop = ProgramLoop(program: self, options: options)
-        guard options.terminal.stdout.isTTY else { return try await loop.run() }
-        return try await options.terminal.stdin.withKeyInput { _ in try await loop.run() }
+        let trace = loop.trace
+        do {
+            let model = if options.terminal.stdout.isTTY {
+                try await options.terminal.stdin.withKeyInput { _ in try await loop.run() }
+            } else {
+                try await loop.run()
+            }
+            await trace.finish()
+            return model
+        } catch {
+            await trace.finish()
+            throw error
+        }
     }
 }
 
@@ -144,6 +164,7 @@ private struct ProgramLoop<P: Program> {
     private let reader: InputReader
     private let frameInterval: Duration?
     private let clock = ContinuousClock()
+    let trace: Tracer
 
     private var renderer: Renderer
     private let queries = QueryRegistry()
@@ -156,6 +177,8 @@ private struct ProgramLoop<P: Program> {
     private var lastRender: ContinuousClock.Instant?
     private var flushScheduled = false
     private var needsRender = false
+    /// Where the mouse regions were in the frame last drawn, for filling in mouse events.
+    private var regions: [Region] = []
 
     init(program: P, options: ProgramOptions) {
         self.program = program
@@ -168,6 +191,7 @@ private struct ProgramLoop<P: Program> {
             ?? ColorProfile.detect(environment: ProcessInfo.processInfo.environment, isTTY: stdout.isTTY)
         renderer = Renderer(output: stdout, size: stdout.size, colorProfile: profile)
         frameInterval = options.framesPerSecond > 0 ? .seconds(1) / min(options.framesPerSecond, 120) : nil
+        trace = Tracer(options.trace)
     }
 
     mutating func run(isolation: isolated (any Actor)? = #isolation) async throws -> P.Model {
@@ -204,13 +228,15 @@ private struct ProgramLoop<P: Program> {
                 focusHandlers.append(handler)
             case .windowSize(let handler):
                 sizeHandlers.append(handler)
-            case .stream(let operation):
+            case .stream(let operation, let stopsProgramOnError):
+                let trace = trace
                 tasks.spawn {
                     do {
                         try await operation { send(.message($0)) }
                     } catch is CancellationError {
                     } catch {
-                        send(.failed(error))
+                        trace(.subscriptionFailed(error))
+                        if stopsProgramOnError { send(.failed(error)) }
                     }
                 }
             }
@@ -258,7 +284,9 @@ private struct ProgramLoop<P: Program> {
                         } else {
                             deliver(text, to: pasteHandlers, model: &model)
                         }
-                    case .mouse(let event):
+                    case .mouse(var event):
+                        guard !mouseHandlers.isEmpty else { break }
+                        event.regions = regions.ids(atColumn: event.column, row: event.row)
                         deliver(event, to: mouseHandlers, model: &model)
                     case .focus(let focused):
                         deliver(focused, to: focusHandlers, model: &model)
@@ -295,15 +323,22 @@ private struct ProgramLoop<P: Program> {
     }
 
     /// The view as text for the renderer. Strings are drawn as written; other views are laid out in
-    /// the window's width, and also its height in the alternate screen.
-    private func frame(_ model: P.Model) -> String {
+    /// the window's width, and also its height in the alternate screen. In the alternate screen,
+    /// with a mouse subscription, it also records where the mouse regions were drawn: the frame
+    /// starts at the top-left corner there, so rows on screen are rows in the frame.
+    private mutating func frame(_ model: P.Model) -> String {
         let view = program.view(model)
+        regions = []
         if let text = view as? String { return text }
         let size = renderer.size
-        return view.render(
-            width: size.columns > 0 ? size.columns : nil,
-            height: renderer.isAltScreen && size.rows > 0 ? size.rows : nil
-        )
+        let width = size.columns > 0 ? size.columns : nil
+        let height = renderer.isAltScreen && size.rows > 0 ? size.rows : nil
+        guard renderer.isAltScreen && !mouseHandlers.isEmpty else {
+            return view.render(width: width, height: height)
+        }
+        let frame = view.renderWithRegions(width: width, height: height)
+        regions = frame.regions
+        return frame.text
     }
 
     private mutating func deliver<Value>(_ value: Value, to handlers: [@Sendable (Value) -> Message?], model: inout P.Model) {
@@ -313,6 +348,7 @@ private struct ProgramLoop<P: Program> {
     }
 
     private mutating func apply(_ message: Message, to model: inout P.Model) {
+        trace(.message(String(describing: message)))
         execute(program.update(&model, message))
         needsRender = true
     }
@@ -322,11 +358,13 @@ private struct ProgramLoop<P: Program> {
         let send = send
         // Handle controls in order with the messages already queued.
         if case .control(let control) = command.operation {
+            trace(.command(command.description))
             send(.control(control))
             return
         }
         let queries = queries
-        tasks.spawn { await runCommand(command, send: send, queries: queries) }
+        let trace = trace
+        tasks.spawn { await runCommand(command, send: send, queries: queries, trace: trace) }
     }
 
     private mutating func perform(_ control: ProgramControl) throws {
@@ -348,17 +386,20 @@ private struct ProgramLoop<P: Program> {
         needsRender = true
     }
 
-    /// Renders now if a frame is due, otherwise schedules one flush for when it is.
     /// Tells the renderer and the size subscriptions the window's current size.
     private mutating func resize(_ model: inout P.Model) {
-        let size = options.terminal.stdout.size
+        var size = options.terminal.stdout.size
         renderer.resize(size)
         needsRender = true
+        // Size subscriptions always get a usable size: 80×24 where the terminal doesn't say.
+        if size.columns <= 0 { size.columns = 80 }
+        if size.rows <= 0 { size.rows = 24 }
         for handler in sizeHandlers {
             if let message = handler(size) { apply(message, to: &model) }
         }
     }
 
+    /// Renders now if a frame is due, otherwise schedules one flush for when it is.
     private mutating func renderIfNeeded(_ model: P.Model) throws {
         guard needsRender, !flushScheduled else { return }
         if let frameInterval, let lastRender {
@@ -377,9 +418,11 @@ private struct ProgramLoop<P: Program> {
     }
 
     private mutating func render(_ model: P.Model) throws {
+        let start = clock.now
         try renderer.render(frame(model))
         lastRender = clock.now
         needsRender = false
+        if trace.isOn { trace(.rendered(clock.now - start)) }
     }
 
     private mutating func tearDown() {
@@ -392,11 +435,18 @@ private struct ProgramLoop<P: Program> {
     }
 }
 
+/// Runs a command, tracing each one that does work as it starts: batches and sequences are traced
+/// as the commands inside them.
 private func runCommand<Message: Sendable>(
     _ command: Command<Message>,
     send: @escaping @Sendable (LoopEvent<Message>) -> Void,
-    queries: QueryRegistry
+    queries: QueryRegistry,
+    trace: Tracer
 ) async {
+    switch command.operation {
+    case .batch, .sequence: break
+    default: trace(.command(command.description))
+    }
     switch command.operation {
     case .perform(let operation):
         if let message = await operation(), !Task.isCancelled { send(.message(message)) }
@@ -408,12 +458,12 @@ private func runCommand<Message: Sendable>(
     case .batch(let commands):
         await withTaskGroup(of: Void.self) { group in
             for command in commands {
-                group.addTask { await runCommand(command, send: send, queries: queries) }
+                group.addTask { await runCommand(command, send: send, queries: queries, trace: trace) }
             }
         }
     case .sequence(let commands):
         for command in commands where !Task.isCancelled {
-            await runCommand(command, send: send, queries: queries)
+            await runCommand(command, send: send, queries: queries, trace: trace)
         }
     }
 }

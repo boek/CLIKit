@@ -289,3 +289,111 @@ private func plain(_ text: String) -> String {
     #expect(viewport.view().render(width: 4) == "a lo\nb   \n    ", "Long lines are clipped, not wrapped")
     #expect(viewport.scrollFraction == 1, "Content that fits is all visible")
 }
+
+// MARK: Mouse regions
+
+/// A click at a cell of `view` as drawn, with the regions the runtime would fill in.
+private func click(_ view: some View, column: Int, row: Int) -> MouseEvent {
+    let regions = view.renderWithRegions().regions.ids(atColumn: column, row: row)
+    return MouseEvent(.press, .left, column: column, row: row, regions: regions)
+}
+
+@Test func listsFindTheItemUnderThePointerAfterScrolling() {
+    var list = List((0..<10).map { "item \($0)" }, height: 3)
+    list.selection = 5
+    #expect(list.visibleRange == 4..<7)
+    let view = VStack(alignment: .leading) {
+        Text("heading")
+        list.view { item, _ in Text(item) }
+    }
+    #expect(list.index(at: click(view, column: 0, row: 2)) == 5)
+    #expect(list.index(at: click(view, column: 0, row: 3)) == 6)
+    #expect(list.index(at: click(view, column: 0, row: 0)) == nil, "The heading isn't a row")
+}
+
+@Test func rowsSpanTheListsWidthAndBelongToTheirOwnList() {
+    let left = List(["a", "long item"])
+    let right = List(["x", "y"])
+    let view = HStack(alignment: .top, spacing: 1) {
+        left.view { item, _ in Text(item) }
+        right.view { item, _ in Text(item) }
+    }
+    #expect(left.index(at: click(view, column: 5, row: 0)) == 0, "Past the end of a short row, still in the list")
+    #expect(right.index(at: click(view, column: 5, row: 0)) == nil)
+    #expect(right.index(at: click(view, column: 10, row: 1)) == 1)
+    #expect(left.index(at: click(view, column: 10, row: 1)) == nil)
+    #expect(List(["a"], id: "results") == List(["a"], id: "results"), "Lists given the same id are equal")
+    #expect(List(["a"]) != List(["a"]), "Each new list has its own identity")
+}
+
+@Test func viewportsFindTheLineUnderThePointer() {
+    var viewport = Viewport((1...20).map { "line \($0)" }.joined(separator: "\n"), height: 4)
+    viewport.scroll(by: 10)
+    let view = viewport.view()
+    #expect(viewport.line(at: click(view, column: 2, row: 0)) == 10)
+    #expect(viewport.line(at: click(view, column: 2, row: 3)) == 13)
+}
+
+// MARK: Growing viewports
+
+@Test func appendedLinesFollowTheTailWhenAtTheBottom() {
+    var viewport = Viewport(height: 2)
+    viewport.append("one")
+    viewport.append(contentsOf: ["two", "three\nfour"])
+    #expect(viewport.lines == ["one", "two", "three", "four"], "Line breaks in an appended line split it")
+    #expect(viewport.content == "one\ntwo\nthree\nfour")
+    #expect(viewport.view().render() == "three\nfour ", "An empty viewport follows what's appended")
+
+    viewport.scroll(by: -1)
+    viewport.append("five")
+    #expect(viewport.view().render() == "two  \nthree", "Scrolled up, it stays put")
+
+    viewport.scroll(by: 10)
+    viewport.append("six")
+    #expect(viewport.view().render() == "five\nsix ", "Scrolling back to the bottom follows again")
+}
+
+@Test func maximumLinesDropTheOldestAndKeepTheViewSteady() {
+    var viewport = Viewport(height: 2)
+    viewport.maximumLines = 4
+    viewport.append(contentsOf: (1...6).map { "line \($0)" })
+    #expect(viewport.lines == ["line 3", "line 4", "line 5", "line 6"])
+    #expect(viewport.isAtBottom)
+
+    viewport.scrollToTop()
+    viewport.scroll(by: 1)
+    #expect(viewport.view().render() == "line 4\nline 5")
+    viewport.append("line 7")
+    #expect(viewport.lines.first == "line 4")
+    #expect(viewport.view().render() == "line 4\nline 5", "Scrolled up, the same lines stay in view")
+
+    viewport.maximumLines = 2
+    #expect(viewport.lines == ["line 6", "line 7"], "Lowering the maximum trims right away")
+}
+
+// MARK: Keymaps
+
+private enum Action: Hashable { case play, pause, search, quit }
+
+private let keymap = Keymap<Action>(
+    [
+        (KeyBinding([], help: Help.Entry(key: "↑↓", description: "select")), nil),
+        (KeyBinding(.character(" "), help: "space", "play"), .play),
+        (KeyBinding(.character(" "), help: "space", "pause"), .pause),
+        (KeyBinding(.character("/"), help: "/", "search"), .search),
+    ],
+    pinned: [(KeyBinding(.character("q"), help: "q", "quit"), .quit)]
+)
+
+@Test func keymapsFindTheFirstAvailableAction() {
+    #expect(keymap.action(for: .character(" ")) == .play)
+    #expect(keymap.action(for: .character(" "), where: { $0 != .play }) == .pause, "Unavailable actions are skipped")
+    #expect(keymap.action(for: .character("q")) == .quit, "Pinned entries count")
+    #expect(keymap.action(for: .character("x")) == nil)
+}
+
+@Test func keymapsHideUnavailableEntriesInHelp() {
+    let playing = Help().view(keymap, where: { $0 != .play }).render()
+    #expect(playing == "↑↓ select   space pause   / search   q quit", "Help-only entries always show")
+    #expect(Help().view(keymap, where: { $0 != .play }).render(width: 22) == "↑↓ select   q quit")
+}

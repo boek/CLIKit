@@ -142,3 +142,73 @@ private let attributes = "\u{1B}[?62;22c"
 
     #expect(messages == ["quit"])
 }
+
+// MARK: Mouse regions
+
+/// Records the regions under each click. A popup covers the right half of the first row.
+private struct Clicker: Program {
+    enum Message: Sendable {
+        case click([String])
+        case quit
+    }
+
+    func initialize() -> ([[String]], Command<Message>?) { ([], nil) }
+
+    func update(_ clicks: inout [[String]], _ message: Message) -> Command<Message>? {
+        switch message {
+        case .click(let regions): clicks.append(regions)
+        case .quit: return .quit
+        }
+        return nil
+    }
+
+    func view(_ clicks: [[String]]) -> some View {
+        VStack(alignment: .leading) {
+            Text("left right").mouseRegion("first")
+            Text("second").mouseRegion("second").padding(.leading, 2)
+            Text("clicks: \(clicks.count)")
+        }
+        .overlay(alignment: .topTrailing) { Text("POP").mouseRegion("popup") }
+        .mouseRegion("screen")
+    }
+
+    var subscriptions: [Subscription<Message>] {
+        [
+            .mouse { $0.action == .press ? .click($0.regions.map(\.description)) : nil },
+            .keys { $0 == .character("q") ? .quit : nil },
+        ]
+    }
+}
+
+@Test func mouseEventsCarryTheRegionsDrawnUnderThem() async throws {
+    let live = TestTerminal(size: .init(rows: 5, columns: 20), answers: [])
+    var options = options(live, mouse: .clicks)
+    options.altScreen = true
+    let clicks = try await live.run(Clicker(), options: options) { terminal in
+        try await terminal.waitFor(text: "clicks: 0")
+        terminal.click(column: 0, row: 0)
+        terminal.click(column: 3, row: 1)
+        terminal.click(column: 0, row: 1)
+        terminal.click(column: 9, row: 0)
+        terminal.click(column: 15, row: 4)
+        try await terminal.waitFor(text: "clicks: 5")
+        terminal.press(.character("q"))
+    }
+    #expect(clicks == [
+        ["first", "screen"],
+        ["second", "screen"],
+        ["screen"],
+        ["popup", "screen"],
+        [],
+    ])
+}
+
+@Test func windowSizesFallBackTo80By24() async throws {
+    let live = TestTerminal(size: .init(rows: 0, columns: 0), answers: [])
+    let messages = try await Probe(
+        start: .sequence(.windowSize, .message("done")),
+        subscriptions: [.windowSize { "\($0.columns)×\($0.rows)" }],
+        quitWhen: { $0 == "done" }
+    ).run(options(live))
+    #expect(messages.first == "80×24", "A terminal that reports no size gets the usual default")
+}

@@ -97,6 +97,9 @@ struct GeometryNode: LayoutNode {
     func render(_ size: CellSize) -> [String] {
         fit(content(size).render(size), in: size)
     }
+    func regions(_ size: CellSize) -> [Region] {
+        content(size).regions(size).placed(at: (0, 0), within: size)
+    }
 }
 
 /// A view built from the width it's offered, for content that adapts to the room it has, such as a
@@ -142,5 +145,8 @@ final class WidthNode: LayoutNode {
     func render(_ size: CellSize) -> [String] {
         let width = offers[size] ?? size.width
         return fit(content(width).render(size), in: size)
+    }
+    func regions(_ size: CellSize) -> [Region] {
+        content(offers[size] ?? size.width).regions(size).placed(at: (0, 0), within: size)
     }
 }

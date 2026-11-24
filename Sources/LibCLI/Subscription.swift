@@ -9,7 +9,9 @@ public struct Subscription<Message: Sendable>: Sendable {
         case mouse(@Sendable (MouseEvent) -> Message?)
         case focus(@Sendable (Bool) -> Message?)
         case windowSize(@Sendable (Terminal.Size) -> Message?)
-        case stream(@Sendable (@escaping @Sendable (Message) -> Void) async throws -> Void)
+        /// A task that sends messages. An error it throws is traced and, if `stopsProgramOnError`,
+        /// stops the program.
+        case stream(@Sendable (@escaping @Sendable (Message) -> Void) async throws -> Void, stopsProgramOnError: Bool)
     }
 
     let source: Source
@@ -21,7 +23,25 @@ public struct Subscription<Message: Sendable>: Sendable {
     /// Sends messages from an asynchronous source. Return when the source ends and cooperate
     /// with task cancellation. A thrown error stops the program and is rethrown from `run`.
     public init(_ operation: @escaping @Sendable (_ send: @escaping @Sendable (Message) -> Void) async throws -> Void) {
-        source = .stream(operation)
+        source = .stream(operation, stopsProgramOnError: true)
+    }
+
+    /// Delivers a message for each element of an asynchronous sequence, such as log lines or
+    /// player updates, until the sequence ends. Return nil to skip an element:
+    ///
+    ///     .stream(Log.updates) { .logged($0) }
+    ///
+    /// An error thrown by the sequence ends the subscription, but not the program: it's reported
+    /// to ``ProgramOptions/trace`` as ``TraceEvent/subscriptionFailed(_:)``.
+    public static func stream<Elements: AsyncSequence & Sendable>(
+        _ elements: Elements,
+        _ transform: @escaping @Sendable (Elements.Element) -> Message?
+    ) -> Subscription {
+        Subscription(.stream({ send in
+            for try await element in elements {
+                if let message = transform(element) { send(message) }
+            }
+        }, stopsProgramOnError: false))
     }
 
     /// Delivers key presses. Return nil to ignore a key.
@@ -82,12 +102,12 @@ public struct Subscription<Message: Sendable>: Sendable {
             .focus { focus($0).flatMap(transform) }
         case .windowSize(let size):
             .windowSize { size($0).flatMap(transform) }
-        case .stream(let operation):
-            Subscription<Other> { send in
+        case .stream(let operation, let stopsProgramOnError):
+            Subscription<Other>(.stream({ send in
                 try await operation { message in
                     if let other = transform(message) { send(other) }
                 }
-            }
+            }, stopsProgramOnError: stopsProgramOnError))
         }
     }
 }

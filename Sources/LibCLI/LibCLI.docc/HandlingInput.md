@@ -35,8 +35,21 @@ Set ``ProgramOptions/mouse`` to ``MouseTracking/clicks``, ``MouseTracking/drags`
 ``MouseTracking/allMotion`` to receive `MouseEvent`s through ``Subscription/mouse(_:)``, and change it
 while running with ``Command/setMouseTracking(_:)``. Rows and columns count from 0 at the top left.
 
-Work out what was clicked from the same layout function the view draws with, so clicks always match
-the screen. See <doc:TheElmArchitecture>.
+To find what was clicked, tag views with `mouseRegion(_:)`. In the alternate screen, the runtime
+fills in each event's `regions` with the tags under the pointer in the frame last drawn, innermost
+first, so clicks always match the screen:
+
+```swift
+Text(" Results ").mouseRegion(Tab.results)
+...
+case .mouse(let event) where event.action == .press:
+    if let tab = event.region(Tab.self) { model.tab = tab }
+    if let index = model.results.index(at: event) { model.results.selection = index }
+```
+
+LibComponents' `List` and `Viewport` tag their own rows. A view drawn on top, such as an `overlay`,
+hides the regions beneath it. Inline, the runtime can't tell which screen row the view starts on,
+so events have no regions; work out positions from the layout instead.
 
 While a program tracks the mouse, the terminal stops selecting text with it; most terminals still
 select with Shift (or Option) held.
