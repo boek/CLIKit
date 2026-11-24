@@ -44,9 +44,7 @@ struct Pager: MainProgram {
         }
     }
 
-    func options(terminal: Terminal) -> ProgramOptions {
-        ProgramOptions(terminal: terminal, altScreen: true, mouse: .clicks)
-    }
+    var options: ProgramOptions { ProgramOptions(altScreen: true, mouse: .clicks) }
 
     var subscriptions: [Subscription<Message>] {
         [.keys(Message.key), .mouse(Message.mouse), .windowSize(Message.resized)]

@@ -268,6 +268,27 @@ public final class TestTerminal: @unchecked Sendable {
 }
 
 extension TestTerminal {
+    /// Starts a ``MainProgram`` as `main()` would, from command-line arguments: parses them, calls
+    /// `prepare(terminal:)`, and runs it with the options it chooses, like `run(_:timeout:script:)`.
+    ///
+    ///     let model = try await TestTerminal().run(Picker.self, arguments: ["one", "two"]) { terminal in
+    ///         try await terminal.waitFor(text: "one")
+    ///         terminal.press(.enter)
+    ///     }
+    ///
+    /// Invalid arguments throw ArgumentParser's error. Build the program this way rather than with
+    /// `init()`: an argument's default value is only applied when parsing.
+    public func run<P: MainProgram>(
+        _ type: P.Type,
+        arguments: [String] = [],
+        timeout: Duration = .seconds(5),
+        script: @escaping @Sendable (TestTerminal) async throws -> Void = { _ in }
+    ) async throws -> P.Model {
+        var program = try P.parse(arguments)
+        try await program.prepare(terminal: terminal)
+        return try await run(program, timeout: timeout, script: script)
+    }
+
     /// Runs a ``MainProgram`` with the options it chooses for itself, such as the alternate screen or
     /// mouse tracking, adjusted to render every update and use 24-bit color like ``options``.
     public func run<P: MainProgram>(
@@ -275,7 +296,8 @@ extension TestTerminal {
         timeout: Duration = .seconds(5),
         script: @escaping @Sendable (TestTerminal) async throws -> Void = { _ in }
     ) async throws -> P.Model {
-        var options = program.options(terminal: terminal)
+        var options = program.options
+        options.terminal = terminal
         options.framesPerSecond = 0
         options.colorProfile = .trueColor
         return try await run(program, options: options, timeout: timeout, script: script)

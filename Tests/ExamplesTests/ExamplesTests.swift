@@ -32,7 +32,7 @@ import Testing
 @Test func pickerFiltersAndPrintsTheChoice() async throws {
     let terminal = TestTerminal()
 
-    let model = try await terminal.run(Picker(items: Picker.defaultItems)) { terminal in
+    let model = try await terminal.run(Picker.self) { terminal in
         try await terminal.waitFor(text: "Type to filter")
         terminal.type("ru")
         let filtered = try await terminal.waitFor("only Rust") { !$0.contains("Swift") }
@@ -45,7 +45,7 @@ import Testing
 }
 
 @Test func pickerChoosesWithTheMouse() async throws {
-    let model = try await TestTerminal().run(Picker(items: ["one", "two", "three"])) { terminal in
+    let model = try await TestTerminal().run(Picker.self, arguments: ["one", "two", "three"]) { terminal in
         try await terminal.waitFor(text: "three")
         // The view starts at the top: the filter is row 0, so "two" is row 2.
         terminal.click(column: 4, row: 2)

@@ -26,8 +26,10 @@ public protocol MainProgram: Program, ParsableArguments {
     /// for example after doing a non-interactive task. Does nothing by default.
     mutating func prepare(terminal: Terminal) async throws
 
-    /// How to run the program. Defaults to ``ProgramOptions`` on `terminal`.
-    func options(terminal: Terminal) -> ProgramOptions
+    /// How to run the program, such as in the alternate screen or with the mouse. Defaults to
+    /// ``ProgramOptions``' defaults. The program runs on the terminal it's launched on, whatever
+    /// `terminal` this holds.
+    var options: ProgramOptions { get }
 }
 
 /// Ends a ``MainProgram`` before it runs, with an exit status and an optional message.
@@ -41,18 +43,16 @@ public struct Exit: Error, Equatable, Sendable {
         self.message = message
     }
 
-    /// Exits with status 2, the convention for invalid arguments.
+    /// Exits with status 64 (`EX_USAGE`), as ArgumentParser does for invalid arguments.
     public static func usage(_ message: String) -> Exit {
-        Exit(2, message: message)
+        Exit(64, message: message)
     }
 }
 
 public extension MainProgram {
     mutating func prepare(terminal: Terminal) async throws {}
 
-    func options(terminal: Terminal) -> ProgramOptions {
-        ProgramOptions(terminal: terminal)
-    }
+    var options: ProgramOptions { ProgramOptions() }
 
     static func main() async {
         Foundation.exit(await launch(terminal: .system))
@@ -69,7 +69,9 @@ public extension MainProgram {
                 throw Exit(exitCode(for: error).rawValue, message: fullMessage(for: error))
             }
             try await program.prepare(terminal: terminal)
-            try await program.run(program.options(terminal: terminal))
+            var options = program.options
+            options.terminal = terminal
+            try await program.run(options)
             return 0
         } catch let request as Exit {
             if let message = request.message, !message.isEmpty {

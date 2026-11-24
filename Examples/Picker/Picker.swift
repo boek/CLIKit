@@ -29,15 +29,7 @@ struct Picker: MainProgram {
         static let cancel = KeyBinding(.escape, .ctrl("c"), help: "esc", "cancel")
     }
 
-    init() {}
-
-    init(items: [String]) {
-        self.items = items
-    }
-
-    func options(terminal: Terminal) -> ProgramOptions {
-        ProgramOptions(terminal: terminal, mouse: .clicks)
-    }
+    var options: ProgramOptions { ProgramOptions(mouse: .clicks) }
 
     var subscriptions: [Subscription<Message>] {
         [.keys(Message.key), .paste(Message.paste), .mouse(Message.mouse)]

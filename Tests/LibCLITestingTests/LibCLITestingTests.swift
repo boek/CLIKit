@@ -198,3 +198,43 @@ private struct Counter: Program {
     let snapshots = Snapshots(file: "/project/Tests/AppTests/ScreenTests.swift")
     #expect(snapshots.directory.path == "/project/Tests/AppTests/__Snapshots__/ScreenTests")
 }
+
+/// Greets a name from the command line, prepared before it runs.
+private struct Greeter: MainProgram {
+    @Argument var name = "world"
+    @Flag var loud = false
+    var greeting = ""
+
+    private enum CodingKeys: CodingKey { case name, loud }
+
+    var options: ProgramOptions { ProgramOptions(altScreen: true) }
+
+    mutating func prepare(terminal: Terminal) async throws {
+        greeting = "Hello, \(name)" + (loud ? "!" : ".")
+    }
+
+    var subscriptions: [Subscription<Key>] { [.keys { $0 }] }
+    func initialize() -> (String, Command<Key>?) { (greeting, nil) }
+    func update(_ model: inout String, _ key: Key) -> Command<Key>? { .quit }
+    func view(_ model: String) -> String { model }
+}
+
+@Test func runsAMainProgramFromArguments() async throws {
+    let terminal = TestTerminal()
+    let greeting = try await terminal.run(Greeter.self, arguments: ["Ada", "--loud"]) { terminal in
+        let screen = try await terminal.waitFor(text: "Hello, Ada!")
+        #expect(screen.isAltScreen, "It runs with the options the program chooses")
+        terminal.press(.enter)
+    }
+    #expect(greeting == "Hello, Ada!")
+
+    let byDefault = try await TestTerminal().run(Greeter.self) { terminal in
+        try await terminal.waitFor(text: "Hello, world.")
+        terminal.press(.enter)
+    }
+    #expect(byDefault == "Hello, world.", "Defaults come from parsing no arguments")
+
+    await #expect(throws: (any Error).self) {
+        try await TestTerminal().run(Greeter.self, arguments: ["--nope"])
+    }
+}

@@ -31,9 +31,7 @@ private struct Launched: MainProgram {
     func update(_ model: inout String, _ message: Never) -> Command<Never>? {}
     func view(_ model: String) -> String { model }
 
-    func options(terminal: Terminal) -> ProgramOptions {
-        ProgramOptions(terminal: terminal, framesPerSecond: 0, handlesSignals: false)
-    }
+    var options: ProgramOptions { ProgramOptions(framesPerSecond: 0, handlesSignals: false) }
 }
 
 private func launch(_ arguments: [String]) async -> (status: Int32, stdout: String, stderr: String) {
@@ -77,7 +75,7 @@ private func launch(_ arguments: [String]) async -> (status: Int32, stdout: Stri
     #expect(done.stdout == "nothing to do\n")
 
     let bad = await launch(["--bad"])
-    #expect(bad.status == 2)
+    #expect(bad.status == 64)
     #expect(bad.stdout.isEmpty)
     #expect(bad.stderr == "bad option\n")
 }

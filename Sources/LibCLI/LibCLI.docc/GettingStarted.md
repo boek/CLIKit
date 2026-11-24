@@ -126,8 +126,24 @@ struct Pager: MainProgram {
 can fail. Throw ``Exit`` from it to stop with a status and message instead of starting. Properties
 that aren't arguments need a default value and must be left out of `CodingKeys`.
 
-In tests, build the program with `try Pager.parse(["notes.txt"])`, or with an initializer that
-sets every argument: an argument's default value is only applied by parsing.
+Choose how the program runs, such as in the alternate screen or with mouse events, with
+``MainProgram/options``:
+
+```swift
+var options: ProgramOptions { ProgramOptions(altScreen: true, mouse: .clicks) }
+```
+
+In tests, start the program from arguments as `main()` would, so they're parsed and
+``MainProgram/prepare(terminal:)`` runs:
+
+```swift
+let model = try await TestTerminal().run(Pager.self, arguments: ["notes.txt"]) { terminal in
+    try await terminal.waitFor(text: "notes.txt")
+    terminal.press(.character("q"))
+}
+```
+
+Avoid building it with `init()`: an argument's default value is only applied by parsing.
 
 ## Test it
 
