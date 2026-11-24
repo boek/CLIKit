@@ -1,3 +1,4 @@
+import Foundation
 @testable import Counter
 import CLIKit
 @testable import Pager
@@ -56,10 +57,10 @@ import Testing
 }
 
 @Test func pagerScrollsThroughAFile() async throws {
-    let content = (1...100).map { "line \($0)" }.joined(separator: "\n")
+    let file = try temporaryFile(named: "notes.txt", (1...100).map { "line \($0)" }.joined(separator: "\n"))
     let terminal = TestTerminal(size: .init(rows: 10, columns: 30))
 
-    _ = try await terminal.run(Pager(name: "notes.txt", content: content)) { terminal in
+    _ = try await terminal.run(Pager.self, arguments: [file.path]) { terminal in
         let top = try await terminal.waitFor(text: "line 6")
         #expect(top.contains("notes.txt  0%"))
         #expect(!top.contains("line 7"), "Six lines fit between the title, border, and help")
@@ -69,6 +70,24 @@ import Testing
         #expect(try Snapshots().verify(bottom.text, named: "pager-bottom") == .matched)
         terminal.press(.character("q"))
     }
+}
+
+@Test func pagerExitsWithAnErrorWhenItCantReadTheFile() async {
+    await #expect {
+        try await TestTerminal().run(Pager.self, arguments: ["/no/such/file.txt"])
+    } throws: { error in
+        guard let exit = error as? Exit else { return false }
+        return exit.status == 1 && exit.message?.hasPrefix("Can't read /no/such/file.txt: ") == true
+    }
+}
+
+/// A file with `contents` in a new temporary directory.
+private func temporaryFile(named name: String, _ contents: String) throws -> URL {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let file = directory.appendingPathComponent(name)
+    try contents.write(to: file, atomically: true, encoding: .utf8)
+    return file
 }
 
 @Test func pagerNeedsAFile() {

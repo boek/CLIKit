@@ -235,6 +235,7 @@ private struct ProgramLoop<P: Program> {
         try render(model)
 
         var interrupted = false
+        var exitRequest: Exit?
         loop: for await event in events {
             switch event {
             case .message(let message):
@@ -273,6 +274,9 @@ private struct ProgramLoop<P: Program> {
                 case .interrupt:
                     interrupted = true
                     break loop
+                case .exit(let request):
+                    exitRequest = request
+                    break loop
                 default: try perform(control)
                 }
             case .flush:
@@ -286,6 +290,7 @@ private struct ProgramLoop<P: Program> {
         try renderer.render(frame(model))
         try renderer.stop()
         if interrupted { throw ProgramError.interrupted }
+        if let exitRequest { throw exitRequest }
         return model
     }
 
@@ -326,7 +331,7 @@ private struct ProgramLoop<P: Program> {
 
     private mutating func perform(_ control: ProgramControl) throws {
         switch control {
-        case .quit, .interrupt: break
+        case .quit, .interrupt, .exit: break
         case .enterAltScreen: try renderer.enterAltScreen()
         case .exitAltScreen: try renderer.exitAltScreen()
         case .clearScreen: try renderer.clearScreen()

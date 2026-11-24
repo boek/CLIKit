@@ -110,21 +110,34 @@ starts:
 struct Pager: MainProgram {
     @Argument(help: "The file to read.") var path: String
     @Flag(help: "Show line numbers.") var numbered = false
-
-    /// Not from the command line; read by `prepare`.
-    var content = ""
-    private enum CodingKeys: CodingKey { case path, numbered }
-
-    mutating func prepare(terminal: Terminal) throws {
-        content = try String(contentsOfFile: path, encoding: .utf8)
-    }
     // initialize, update, and view
 }
 ```
 
-``MainProgram/prepare(terminal:)`` runs after parsing and before the program starts, for setup that
-can fail. Throw ``Exit`` from it to stop with a status and message instead of starting. Properties
-that aren't arguments need a default value and must be left out of `CodingKeys`.
+Arguments are configuration, like any other property of the program. Work with side effects, such as
+reading the file they name, belongs in a ``Command`` like any other: start it from `initialize`,
+deliver the result as a message, and end with ``Command/exit(_:message:)`` if it fails. The message
+is printed after the terminal is restored, to stderr for a nonzero status:
+
+```swift
+func initialize() -> (Model, Command<Message>?) {
+    (Model(), Command { [path] in
+        do { return .loaded(try String(contentsOfFile: path, encoding: .utf8)) }
+        catch { return .failed(error.localizedDescription) }
+    })
+}
+
+func update(_ model: inout Model, _ message: Message) -> Command<Message>? {
+    switch message {
+    case .loaded(let text):
+        model.viewport.content = text
+    case .failed(let reason):
+        return .exit(1, message: "Can't read \(path): \(reason)")
+    // …
+    }
+    return nil
+}
+```
 
 Choose how the program runs, such as in the alternate screen or with mouse events, with
 ``MainProgram/options``:
@@ -133,8 +146,7 @@ Choose how the program runs, such as in the alternate screen or with mouse event
 var options: ProgramOptions { ProgramOptions(altScreen: true, mouse: .clicks) }
 ```
 
-In tests, start the program from arguments as `main()` would, so they're parsed and
-``MainProgram/prepare(terminal:)`` runs:
+In tests, start the program from arguments as `main()` would:
 
 ```swift
 let model = try await TestTerminal().run(Pager.self, arguments: ["notes.txt"]) { terminal in

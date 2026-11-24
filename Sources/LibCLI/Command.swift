@@ -5,6 +5,7 @@ public import LibTerminal
 enum ProgramControl: Sendable, Equatable {
     case quit
     case interrupt
+    case exit(Exit)
     case enterAltScreen
     case exitAltScreen
     case clearScreen
@@ -96,6 +97,15 @@ public struct Command<Message: Sendable>: Sendable {
     public static var quit: Command { Command(.control(.quit)) }
     /// Stops the program, making `run` throw ``ProgramError/interrupted``.
     public static var interrupt: Command { Command(.control(.interrupt)) }
+    /// Stops the program after rendering its final view, making `run` throw ``Exit`` once the terminal
+    /// is restored. A ``MainProgram`` exits the process with `status`, printing `message` to stdout
+    /// for status 0 and to stderr otherwise. Use it to end with an error found by a command:
+    ///
+    ///     case .loaded(.failure(let error)):
+    ///         return .exit(1, message: "Can't read \(path): \(error.localizedDescription)")
+    public static func exit(_ status: Int32 = 0, message: String? = nil) -> Command {
+        Command(.control(.exit(Exit(status, message: message))))
+    }
     public static var enterAltScreen: Command { Command(.control(.enterAltScreen)) }
     public static var exitAltScreen: Command { Command(.control(.exitAltScreen)) }
     public static var clearScreen: Command { Command(.control(.clearScreen)) }

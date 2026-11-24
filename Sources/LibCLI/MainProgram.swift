@@ -17,23 +17,23 @@ public import LibTerminal
 ///         // initialize, update, and view
 ///     }
 ///
-/// The default `main()` parses the command line, calls ``prepare(terminal:)``, runs the program on
-/// the system terminal, and exits with 0 on quit, 130 on interrupt, or 1 after printing any other
-/// error. Parsing errors exit with ArgumentParser's status, 64, after printing usage.
+/// The default `main()` parses the command line, runs the program on the system terminal, and exits
+/// with 0 on quit, 130 on interrupt, the status given to ``Command/exit(_:message:)``, or 1 after
+/// printing any other error. Parsing errors exit with ArgumentParser's status, 64, after printing
+/// usage.
+///
+/// Work with side effects, such as reading a file the arguments name, belongs in commands like any
+/// other: start it from `initialize`, and end with ``Command/exit(_:message:)`` if it fails.
 public protocol MainProgram: Program, ParsableArguments {
-    /// Finishes setting up after the arguments are parsed and before the program starts, for work
-    /// that can fail, such as reading a file. Throw ``Exit`` to stop without running the program,
-    /// for example after doing a non-interactive task. Does nothing by default.
-    mutating func prepare(terminal: Terminal) async throws
-
     /// How to run the program, such as in the alternate screen or with the mouse. Defaults to
     /// ``ProgramOptions``' defaults. The program runs on the terminal it's launched on, whatever
     /// `terminal` this holds.
     var options: ProgramOptions { get }
 }
 
-/// Ends a ``MainProgram`` before it runs, with an exit status and an optional message.
-/// The message goes to stdout for status 0 and to stderr otherwise.
+/// Ends a program with an exit status and an optional message, thrown by `run` after
+/// ``Command/exit(_:message:)``. A ``MainProgram`` exits with the status, printing the message to
+/// stdout for status 0 and to stderr otherwise.
 public struct Exit: Error, Equatable, Sendable {
     public var status: Int32
     public var message: String?
@@ -43,32 +43,25 @@ public struct Exit: Error, Equatable, Sendable {
         self.message = message
     }
 
-    /// Exits with status 64 (`EX_USAGE`), as ArgumentParser does for invalid arguments.
-    public static func usage(_ message: String) -> Exit {
-        Exit(64, message: message)
-    }
 }
 
 public extension MainProgram {
-    mutating func prepare(terminal: Terminal) async throws {}
-
     var options: ProgramOptions { ProgramOptions() }
 
     static func main() async {
         Foundation.exit(await launch(terminal: .system))
     }
 
-    /// Parses `arguments`, then prepares and runs the program, returning the process exit status.
+    /// Parses `arguments` and runs the program, returning the process exit status.
     /// - Parameter arguments: The arguments after the executable's name. Defaults to the process's.
     static func launch(arguments: [String]? = nil, terminal: Terminal) async -> Int32 {
         do {
-            var program: Self
+            let program: Self
             do {
                 program = try parse(arguments)
             } catch {
                 throw Exit(exitCode(for: error).rawValue, message: fullMessage(for: error))
             }
-            try await program.prepare(terminal: terminal)
             var options = program.options
             options.terminal = terminal
             try await program.run(options)

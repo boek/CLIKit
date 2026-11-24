@@ -7,13 +7,6 @@ import CLIKit
 @main
 struct Pager: MainProgram {
     @Argument(help: "The file to read.") var path: String
-    /// The file's text, read by `prepare`.
-    var content = ""
-
-    /// Only `path` comes from the command line.
-    private enum CodingKeys: CodingKey {
-        case path
-    }
 
     var name: String { URL(fileURLWithPath: path).lastPathComponent }
 
@@ -25,24 +18,11 @@ struct Pager: MainProgram {
         case key(Key)
         case mouse(MouseEvent)
         case resized(Terminal.Size)
+        case loaded(String)
+        case failed(String)
     }
 
     static let quit = KeyBinding(.character("q"), .escape, .ctrl("c"), help: "q", "quit")
-
-    init() {}
-
-    init(name: String, content: String) {
-        self.path = name
-        self.content = content
-    }
-
-    mutating func prepare(terminal: Terminal) throws {
-        do {
-            content = try String(contentsOfFile: path, encoding: .utf8)
-        } catch {
-            throw Exit(1, message: "Can't read \(path): \(error.localizedDescription)")
-        }
-    }
 
     var options: ProgramOptions { ProgramOptions(altScreen: true, mouse: .clicks) }
 
@@ -50,8 +30,19 @@ struct Pager: MainProgram {
         [.keys(Message.key), .mouse(Message.mouse), .windowSize(Message.resized)]
     }
 
+    /// Starts empty and reads the file in a command, so the side effect stays out of `update`.
     func initialize() -> (Model, Command<Message>?) {
-        (Model(viewport: Viewport(content)), nil)
+        (Model(viewport: Viewport()), read(path))
+    }
+
+    private func read(_ path: String) -> Command<Message> {
+        Command {
+            do {
+                return .loaded(try String(contentsOfFile: path, encoding: .utf8))
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        }
     }
 
     func update(_ model: inout Model, _ message: Message) -> Command<Message>? {
@@ -66,6 +57,10 @@ struct Pager: MainProgram {
             model.viewport.scroll(by: 3)
         case .mouse:
             break
+        case .loaded(let content):
+            model.viewport.content = content
+        case .failed(let reason):
+            return .exit(1, message: "Can't read \(path): \(reason)")
         case .resized(let size):
             // Everything but the title, the border's top and bottom, and help.
             model.viewport.height = max(1, size.rows - 4)

@@ -199,22 +199,15 @@ private struct Counter: Program {
     #expect(snapshots.directory.path == "/project/Tests/AppTests/__Snapshots__/ScreenTests")
 }
 
-/// Greets a name from the command line, prepared before it runs.
+/// Greets a name from the command line.
 private struct Greeter: MainProgram {
     @Argument var name = "world"
     @Flag var loud = false
-    var greeting = ""
-
-    private enum CodingKeys: CodingKey { case name, loud }
 
     var options: ProgramOptions { ProgramOptions(altScreen: true) }
 
-    mutating func prepare(terminal: Terminal) async throws {
-        greeting = "Hello, \(name)" + (loud ? "!" : ".")
-    }
-
     var subscriptions: [Subscription<Key>] { [.keys { $0 }] }
-    func initialize() -> (String, Command<Key>?) { (greeting, nil) }
+    func initialize() -> (String, Command<Key>?) { ("Hello, \(name)" + (loud ? "!" : "."), nil) }
     func update(_ model: inout String, _ key: Key) -> Command<Key>? { .quit }
     func view(_ model: String) -> String { model }
 }
