@@ -85,10 +85,6 @@ public struct Terminal {
             return result
         }
 
-        public func read(byteCount: Int) throws -> Data {
-            try read(upToCount: byteCount)
-        }
-
         /// Reads up to count bytes. An empty result for a positive count indicates EOF.
         public func read(upToCount count: Int) throws -> Data {
             guard count > 0 else { return Data() }
@@ -122,14 +118,6 @@ public struct Terminal {
             self.tty = tty
             self.writeBytes = write
             self.windowSize = windowSize
-        }
-
-        public func write(bytes: Data) throws {
-            try write(bytes)
-        }
-
-        public func write(text: String) throws {
-            try write(text)
         }
 
         public func write(_ data: Data) throws {
@@ -174,12 +162,6 @@ public struct Terminal {
     public func observe(_ signal: Signal, _ handler: @escaping @Sendable () -> Void) -> () -> Void {
         signalObserver?(signal, handler) ?? {}
     }
-
-    public var input: Input { stdin }
-    public var output: Output { stdout }
-    public var error: Output { stderr }
-
-    public static var standard: Terminal { system }
 
     public struct Size: Hashable, Sendable {
         public var rows: Int

@@ -16,13 +16,13 @@ import Testing
 
     let handle = FileHandle(fileDescriptor: slave)
     let terminal = Terminal.system(input: handle, output: handle, error: handle)
-    #expect(terminal.output.isTTY)
-    #expect(terminal.output.size.rows == 24)
-    #expect(terminal.output.size.columns == 80)
+    #expect(terminal.stdout.isTTY)
+    #expect(terminal.stdout.size.rows == 24)
+    #expect(terminal.stdout.size.columns == 80)
 
     size.ws_col = 100
     try #require(ioctl(slave, TIOCSWINSZ, &size) == 0)
-    #expect(terminal.output.size.columns == 100)
+    #expect(terminal.stdout.size.columns == 100)
 }
 
 @Test func systemTerminalRoutesEachStream() throws {
@@ -35,18 +35,18 @@ import Testing
         error: error.fileHandleForWriting
     )
 
-    #expect(!terminal.input.isTTY)
-    #expect(!terminal.output.isTTY)
-    #expect(terminal.output.size.rows == 0)
-    #expect(terminal.output.size.columns == 0)
+    #expect(!terminal.stdin.isTTY)
+    #expect(!terminal.stdout.isTTY)
+    #expect(terminal.stdout.size.rows == 0)
+    #expect(terminal.stdout.size.columns == 0)
 
     try input.fileHandleForWriting.write(contentsOf: Data("é".utf8))
-    #expect(try terminal.input.read(byteCount: 8) == Data("é".utf8))
+    #expect(try terminal.stdin.read(upToCount: 8) == Data("é".utf8))
     try input.fileHandleForWriting.close()
-    #expect(try terminal.input.read(byteCount: 8).isEmpty)
+    #expect(try terminal.stdin.read(upToCount: 8).isEmpty)
 
-    try terminal.output.write(text: "out")
-    try terminal.error.write(text: "err")
+    try terminal.stdout.write( "out")
+    try terminal.stderr.write( "err")
     try output.fileHandleForWriting.close()
     try error.fileHandleForWriting.close()
     #expect(try output.fileHandleForReading.readToEnd() == Data("out".utf8))

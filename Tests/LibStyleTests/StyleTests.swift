@@ -56,20 +56,20 @@ private func plainLines(_ text: String) -> [String] {
 @Test func rendersTextAttributesAndColors() {
     #expect(Style().render("hi") == "hi")
     #expect(Style().bold().render("hi") == "\(esc)[1mhi\(esc)[0m")
-    #expect(Style().foreground(.ansi256(204)).background(.rgb(red: 1, green: 2, blue: 3)).italic().render("hi")
+    #expect(Style().foregroundColor(.ansi256(204)).background(.rgb(red: 1, green: 2, blue: 3)).italic().render("hi")
         == "\(esc)[3;38;5;204;48;2;1;2;3mhi\(esc)[0m")
-    #expect(Style().foreground(.red).bold().bold(false).render("x") == "\(esc)[31mx\(esc)[0m")
+    #expect(Style().foregroundColor(.red).bold().bold(false).render("x") == "\(esc)[31mx\(esc)[0m")
     #expect(Style().faint()("a\nb") == "\(esc)[2ma\(esc)[0m\n\(esc)[2mb\(esc)[0m", "Each line is styled on its own")
 }
 
 @Test func nestedStylesRestoreTheOuterStyle() {
-    let inner = Style().foreground(.red).render("red")
-    let outer = Style().reverse().foreground(.blue).render("a " + inner + " b")
+    let inner = Style().foregroundColor(.red).render("red")
+    let outer = Style().reverse().foregroundColor(.blue).render("a " + inner + " b")
 
     #expect(outer == "\(esc)[7;34ma \(esc)[31mred\(esc)[0m\(esc)[7;34m b\(esc)[0m",
             "The inner reset is followed by the outer style again")
     // Targeted resets restore only what they turned off.
-    let partial = Style().bold().foreground(.blue).render("x\(esc)[22my\(esc)[39mz")
+    let partial = Style().bold().foregroundColor(.blue).render("x\(esc)[22my\(esc)[39mz")
     #expect(partial == "\(esc)[1;34mx\(esc)[22m\(esc)[1my\(esc)[39m\(esc)[34mz\(esc)[0m")
 }
 

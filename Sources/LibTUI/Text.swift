@@ -33,8 +33,8 @@ public struct Text: View, Hashable, Sendable {
 
     // MARK: Styling
 
-    public func foregroundColor(_ color: Color?) -> Text { styled { $0.foreground(color) } }
-    public func backgroundColor(_ color: Color?) -> Text { styled { $0.background(color) } }
+    public func foregroundColor(_ color: Color?) -> Text { styled { $0.foregroundColor(color) } }
+    public func background(_ color: Color?) -> Text { styled { $0.background(color) } }
     public func bold(_ on: Bool = true) -> Text { styled { $0.bold(on) } }
     public func faint(_ on: Bool = true) -> Text { styled { $0.faint(on) } }
     public func italic(_ on: Bool = true) -> Text { styled { $0.italic(on) } }

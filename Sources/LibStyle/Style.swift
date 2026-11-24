@@ -3,7 +3,7 @@ public import LibTerminal
 /// Describes how to draw a block of text: colors and attributes, padding, size, alignment,
 /// border, and margin. Styles are values; each modifier returns a changed copy.
 ///
-///     let card = Style().bold().foreground(.ansi256(204)).padding(horizontal: 1).border(.rounded)
+///     let card = Style().bold().foregroundColor(.ansi256(204)).padding(horizontal: 1).border(.rounded)
 ///     card.render("Now Playing")
 ///
 /// Every rendered line is self-contained, starting its own styles and resetting at the end, so lines
@@ -24,27 +24,6 @@ public struct Style: Hashable, Sendable {
         public static let strikethrough = Attributes(rawValue: 1 << 5)
     }
 
-    /// Space around the four sides of a block, in columns (leading, trailing) or lines (top, bottom).
-    public struct Edges: Hashable, Sendable {
-        public var top, leading, bottom, trailing: Int
-
-        public init(top: Int = 0, leading: Int = 0, bottom: Int = 0, trailing: Int = 0) {
-            self.top = top
-            self.leading = leading
-            self.bottom = bottom
-            self.trailing = trailing
-        }
-
-        public init(_ all: Int) { self.init(top: all, leading: all, bottom: all, trailing: all) }
-
-        public init(horizontal: Int = 0, vertical: Int = 0) {
-            self.init(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal)
-        }
-
-        var horizontal: Int { leading + trailing }
-        var vertical: Int { top + bottom }
-    }
-
     /// What to do with lines wider than the style's width.
     public enum Overflow: Hashable, Sendable {
         /// Break lines at spaces, splitting words that don't fit.
@@ -53,11 +32,11 @@ public struct Style: Hashable, Sendable {
         case truncate(ellipsis: String = "…")
     }
 
-    private(set) var foregroundColor: Color?
-    private(set) var backgroundColor: Color?
+    private(set) var textColor: Color?
+    private(set) var fillColor: Color?
     private(set) var attributes: Attributes = []
-    private(set) var paddingEdges = Edges()
-    private(set) var marginEdges = Edges()
+    private(set) var paddingEdges = EdgeInsets()
+    private(set) var marginEdges = EdgeInsets()
     private(set) var fixedWidth: Int?
     private(set) var fixedHeight: Int?
     private(set) var maximumWidth: Int?
@@ -73,8 +52,8 @@ public struct Style: Hashable, Sendable {
 
     // MARK: Text
 
-    public func foreground(_ color: Color?) -> Style { with { $0.foregroundColor = color } }
-    public func background(_ color: Color?) -> Style { with { $0.backgroundColor = color } }
+    public func foregroundColor(_ color: Color?) -> Style { with { $0.textColor = color } }
+    public func background(_ color: Color?) -> Style { with { $0.fillColor = color } }
     public func bold(_ on: Bool = true) -> Style { attribute(.bold, on) }
     public func faint(_ on: Bool = true) -> Style { attribute(.faint, on) }
     public func italic(_ on: Bool = true) -> Style { attribute(.italic, on) }
@@ -85,19 +64,19 @@ public struct Style: Hashable, Sendable {
     // MARK: Box
 
     /// Space inside the border, filled with the background color.
-    public func padding(_ edges: Edges) -> Style { with { $0.paddingEdges = edges } }
-    public func padding(_ all: Int) -> Style { padding(Edges(all)) }
-    public func padding(horizontal: Int = 0, vertical: Int = 0) -> Style { padding(Edges(horizontal: horizontal, vertical: vertical)) }
+    public func padding(_ edges: EdgeInsets) -> Style { with { $0.paddingEdges = edges } }
+    public func padding(_ all: Int) -> Style { padding(EdgeInsets(all)) }
+    public func padding(horizontal: Int = 0, vertical: Int = 0) -> Style { padding(EdgeInsets(horizontal: horizontal, vertical: vertical)) }
     public func padding(top: Int = 0, leading: Int = 0, bottom: Int = 0, trailing: Int = 0) -> Style {
-        padding(Edges(top: top, leading: leading, bottom: bottom, trailing: trailing))
+        padding(EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing))
     }
 
     /// Unstyled space outside the border.
-    public func margin(_ edges: Edges) -> Style { with { $0.marginEdges = edges } }
-    public func margin(_ all: Int) -> Style { margin(Edges(all)) }
-    public func margin(horizontal: Int = 0, vertical: Int = 0) -> Style { margin(Edges(horizontal: horizontal, vertical: vertical)) }
+    public func margin(_ edges: EdgeInsets) -> Style { with { $0.marginEdges = edges } }
+    public func margin(_ all: Int) -> Style { margin(EdgeInsets(all)) }
+    public func margin(horizontal: Int = 0, vertical: Int = 0) -> Style { margin(EdgeInsets(horizontal: horizontal, vertical: vertical)) }
     public func margin(top: Int = 0, leading: Int = 0, bottom: Int = 0, trailing: Int = 0) -> Style {
-        margin(Edges(top: top, leading: leading, bottom: bottom, trailing: trailing))
+        margin(EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing))
     }
 
     /// The block's width including padding, but not border or margin. Narrower text is aligned within
@@ -183,8 +162,8 @@ public struct Style: Hashable, Sendable {
             (.bold, "1"), (.faint, "2"), (.italic, "3"), (.underline, "4"), (.reverse, "7"), (.strikethrough, "9"),
         ]
         for (attribute, code) in codes where attributes.contains(attribute) { parameters.append(.other(code)) }
-        if let foregroundColor { parameters.append(.color(.foreground, foregroundColor)) }
-        if let backgroundColor { parameters.append(.color(.background, backgroundColor)) }
+        if let textColor { parameters.append(.color(.foreground, textColor)) }
+        if let fillColor { parameters.append(.color(.background, fillColor)) }
         return parameters
     }
 
@@ -224,8 +203,8 @@ public struct Style: Hashable, Sendable {
             case 24 where attributes.contains(.underline): restored.append(.other("4"))
             case 27 where attributes.contains(.reverse): restored.append(.other("7"))
             case 29 where attributes.contains(.strikethrough): restored.append(.other("9"))
-            case 39: if let foregroundColor { restored.append(.color(.foreground, foregroundColor)) }
-            case 49: if let backgroundColor { restored.append(.color(.background, backgroundColor)) }
+            case 39: if let textColor { restored.append(.color(.foreground, textColor)) }
+            case 49: if let fillColor { restored.append(.color(.background, fillColor)) }
             default: break
             }
         }
@@ -248,7 +227,7 @@ public struct Style: Hashable, Sendable {
     /// Spaces in the background color, if there is one.
     private func fill(_ width: Int) -> String {
         let spaces = TextBlock.spaces(width)
-        guard !spaces.isEmpty, let backgroundColor, let open = SGR.sequence([.color(.background, backgroundColor)]) else {
+        guard !spaces.isEmpty, let fillColor, let open = SGR.sequence([.color(.background, fillColor)]) else {
             return spaces
         }
         return open + spaces + ANSI.reset
@@ -256,7 +235,7 @@ public struct Style: Hashable, Sendable {
 
     private func padded(_ lines: [String], width: Int) -> [String] {
         let edges = paddingEdges
-        guard edges != Edges() else { return lines }
+        guard edges != EdgeInsets() else { return lines }
         let blank = fill(width + edges.horizontal)
         let leading = fill(edges.leading)
         let trailing = fill(edges.trailing)
@@ -291,7 +270,7 @@ public struct Style: Hashable, Sendable {
 
     private func margined(_ lines: [String]) -> [String] {
         let edges = marginEdges
-        guard edges != Edges() else { return lines }
+        guard edges != EdgeInsets() else { return lines }
         let width = lines.map(ANSI.displayWidth).max() ?? 0
         let blank = TextBlock.spaces(width + edges.horizontal)
         return Array(repeating: blank, count: edges.top)
@@ -345,4 +324,25 @@ public struct Border: Hashable, Sendable {
     /// Takes up the same space as a border without drawing one.
     public static let hidden = Border(top: " ", bottom: " ", leading: " ", trailing: " ",
                                       topLeading: " ", topTrailing: " ", bottomLeading: " ", bottomTrailing: " ")
+}
+
+/// Space around the four sides of a block, in columns (leading, trailing) or lines (top, bottom).
+public struct EdgeInsets: Hashable, Sendable {
+    public var top, leading, bottom, trailing: Int
+
+    public init(top: Int = 0, leading: Int = 0, bottom: Int = 0, trailing: Int = 0) {
+        self.top = top
+        self.leading = leading
+        self.bottom = bottom
+        self.trailing = trailing
+    }
+
+    public init(_ all: Int) { self.init(top: all, leading: all, bottom: all, trailing: all) }
+
+    public init(horizontal: Int = 0, vertical: Int = 0) {
+        self.init(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal)
+    }
+
+    var horizontal: Int { leading + trailing }
+    var vertical: Int { top + bottom }
 }

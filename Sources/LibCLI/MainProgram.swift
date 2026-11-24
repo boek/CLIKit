@@ -85,16 +85,3 @@ public extension MainProgram {
         }
     }
 }
-
-public extension Invocation {
-    /// The current process's arguments, environment, and working directory.
-    static func process(terminal: Terminal) -> Invocation {
-        Invocation(
-            executable: CommandLine.arguments.first ?? "",
-            arguments: Array(CommandLine.arguments.dropFirst()),
-            environment: ProcessInfo.processInfo.environment,
-            workingDirectory: FileManager.default.currentDirectoryPath,
-            terminal: terminal.capabilities
-        )
-    }
-}

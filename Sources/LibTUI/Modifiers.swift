@@ -6,7 +6,7 @@ extension View {
 
     /// Adds space around the view.
     public func padding(_ edges: Edge.Set = .all, _ length: Int = 1) -> some View {
-        PaddedView(content: self, insets: Style.Edges(
+        PaddedView(content: self, insets: EdgeInsets(
             top: edges.contains(.top) ? length : 0,
             leading: edges.contains(.leading) ? length : 0,
             bottom: edges.contains(.bottom) ? length : 0,
@@ -18,7 +18,7 @@ extension View {
         padding(.all, length)
     }
 
-    public func padding(_ insets: Style.Edges) -> some View {
+    public func padding(_ insets: EdgeInsets) -> some View {
         PaddedView(content: self, insets: insets)
     }
 
@@ -42,7 +42,7 @@ extension View {
     // MARK: Style
 
     /// Colors the view's text. Styles set inside the view take precedence.
-    public func foregroundColor(_ color: Color?) -> some View { styled(Style().foreground(color)) }
+    public func foregroundColor(_ color: Color?) -> some View { styled(Style().foregroundColor(color)) }
     /// Fills the view's area, including its padding and spaces, with a color.
     public func background(_ color: Color?) -> some View { styled(Style().background(color)) }
     public func bold(_ on: Bool = true) -> some View { styled(Style().bold(on)) }
@@ -78,7 +78,7 @@ extension View {
 struct PaddedView<Content: View>: View, PrimitiveView {
     typealias Body = Never
     let content: Content
-    let insets: Style.Edges
+    let insets: EdgeInsets
 
     func makeNode() -> any LayoutNode {
         PaddedNode(child: LibTUI.makeNode(content), insets: insets)
@@ -87,7 +87,7 @@ struct PaddedView<Content: View>: View, PrimitiveView {
 
 struct PaddedNode: LayoutNode {
     let child: any LayoutNode
-    let insets: Style.Edges
+    let insets: EdgeInsets
 
     private var horizontal: Int { insets.leading + insets.trailing }
     private var vertical: Int { insets.top + insets.bottom }

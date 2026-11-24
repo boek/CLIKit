@@ -9,7 +9,7 @@ alignment, a border, and a margin. Styles are values; each modifier returns a ch
 style can be called like a function to render text.
 
 ```swift
-let title = Style().bold().foreground(.ansi256(204))
+let title = Style().bold().foregroundColor(.ansi256(204))
 let card = Style().border(.rounded, color: .brightBlack).padding(horizontal: 1).width(30)
 
 card(Layout.vertical(title("In Rainbows"), "Radiohead · 2007"))
@@ -37,7 +37,7 @@ Styled text can contain other styled text. When the inner text turns an attribut
 style restores it, so a highlighted row stays highlighted around a colored word inside it:
 
 ```swift
-Style().reverse().render("Now playing: " + Style().foreground(.red).render("Nude"))
+Style().reverse().render("Now playing: " + Style().foregroundColor(.red).render("Nude"))
 ```
 
 ### Colors

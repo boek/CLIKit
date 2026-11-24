@@ -78,9 +78,4 @@ LibCLI is one of a family of libraries:
 
 Programs that read lines from standard input and write output, without a full-screen interface.
 
-- ``Runtime``
-- ``Application``
-- ``Invocation``
-- ``Event``
-- ``Action``
-- ``Transition``
+- ``LineProgram``

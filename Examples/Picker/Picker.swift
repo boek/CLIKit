@@ -45,7 +45,7 @@ struct Picker: MainProgram {
 
     func initialize() -> (Model, Command<Message>?) {
         var model = Model(list: List(items, height: Self.height))
-        model.filter.promptStyle = Style().foreground(.ansi256(204))
+        model.filter.promptStyle = Style().foregroundColor(.ansi256(204))
         return (model, nil)
     }
 

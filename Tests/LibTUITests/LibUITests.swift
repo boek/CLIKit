@@ -195,3 +195,10 @@ private struct Item: Identifiable {
     #expect(stacked.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.dropFirst() == ["below"],
             "In a stack, it takes only its content's height")
 }
+
+@Test func textBackgroundColorsItsRunsWhileViewBackgroundFillsTheArea() {
+    let run = Text("ab").background(.red) + Text("cd")
+    #expect(run.render() == "\(esc)[41mab\(esc)[0mcd", "On text, it colors that run only, so runs can be joined")
+    let filled = Text("ab").frame(width: 4, alignment: .leading).background(.red)
+    #expect(filled.render() == "\(esc)[41mab  \(esc)[0m", "On a view, it fills the view's area")
+}

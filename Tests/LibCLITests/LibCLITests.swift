@@ -12,17 +12,17 @@ import Testing
         stdout: .init(isTTY: true) { output.append($0) },
         stderr: .init(isTTY: false) { _ in Issue.record("Unexpected stderr write") }
     )
-    let runtime = Runtime(terminal: terminal, executable: "example",
-                          arguments: ["--help"], environment: [:], workingDirectory: "/")
+    let invocation = LineProgram.Invocation(executable: "example", arguments: ["--help"], environment: [:],
+                                            workingDirectory: "/", terminal: terminal.capabilities)
 
-    let status = try runtime.run(initialState: ()) { state, event in
+    let status = try LineProgram.run((), invocation: invocation, terminal: terminal) { state, event in
         guard case .started(let invocation) = event else {
             Issue.record("Expected startup")
-            return Transition(state, actions: [.exit(1)])
+            return LineProgram.Transition(state, actions: [.exit(1)])
         }
         #expect(invocation.arguments == ["--help"])
         #expect(invocation.terminal.stdoutIsTTY)
-        return Transition(state, actions: [.writeStdout("Help\n"), .exit(0)])
+        return LineProgram.Transition(state, actions: [.writeStdout("Help\n"), .exit(0)])
     }
 
     #expect(status == 0)
@@ -49,17 +49,17 @@ import Testing
         stdout: .init(isTTY: false) { output.append($0) },
         stderr: .init(isTTY: false) { errors.append($0) }
     )
-    let runtime = Runtime(terminal: terminal, executable: "example",
-                          arguments: [], environment: [:], workingDirectory: "/")
+    let invocation = LineProgram.Invocation(executable: "example", arguments: [], environment: [:],
+                                            workingDirectory: "/", terminal: terminal.capabilities)
 
-    let status = try runtime.run(initialState: 0) { count, event in
+    let status = try LineProgram.run(0, invocation: invocation, terminal: terminal) { count, event in
         switch event {
         case .started:
-            return Transition(count)
+            return LineProgram.Transition(count)
         case .line(let text):
-            return Transition(count + 1, actions: [.writeStdout("\(count + 1):\(text)\n")])
+            return LineProgram.Transition(count + 1, actions: [.writeStdout("\(count + 1):\(text)\n")])
         case .endOfInput:
-            return Transition(count, actions: [.writeStderr("EOF\n"), .exit(7)])
+            return LineProgram.Transition(count, actions: [.writeStderr("EOF\n"), .exit(7)])
         }
     }
 
