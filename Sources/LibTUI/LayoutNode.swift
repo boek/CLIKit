@@ -115,16 +115,60 @@ func blank(_ size: CellSize) -> [String] {
 /// Clips or pads lines to exactly fill `size`, placing them by `alignment`.
 func fit(_ lines: [String], in size: CellSize, alignment: Alignment = .topLeading) -> [String] {
     let width = max(0, size.width)
-    let height = max(0, size.height)
-    var lines = lines.map { line in
-        let clipped = ANSI.displayWidth(line) > width ? ANSI.truncate(line, toWidth: width) : line
-        return TextBlock.pad(clipped, toWidth: width, alignment: alignment.horizontal)
+    let lines = lines.map { line in
+        var line = line
+        var lineWidth = ANSI.displayWidth(line)
+        if lineWidth > width {
+            line = ANSI.truncate(line, toWidth: width)
+            // Usually exactly `width`, but less when a wide character was cut.
+            lineWidth = ANSI.displayWidth(line)
+        }
+        return padded(line, by: width - lineWidth, alignment: alignment.horizontal)
     }
+    return fitHeight(lines, width: width, height: size.height, alignment: alignment.vertical)
+}
+
+/// Like ``fit(_:in:alignment:)``, for lines known to be `lineWidth` columns wide, such as a node's
+/// rendering at a size: they're padded without measuring each one.
+func fit(_ lines: [String], width lineWidth: Int, in size: CellSize, alignment: Alignment = .topLeading) -> [String] {
+    let width = max(0, size.width)
+    guard lineWidth <= width else { return fit(lines, in: size, alignment: alignment) }
+    var lines = lines
+    let extra = width - lineWidth
+    if extra > 0 {
+        let (before, after) = split(extra, alignment: alignment.horizontal)
+        let leading = String(repeating: " ", count: before)
+        let trailing = String(repeating: " ", count: after)
+        lines = lines.map { leading + $0 + trailing }
+    }
+    return fitHeight(lines, width: width, height: size.height, alignment: alignment.vertical)
+}
+
+/// The line with `extra` columns of spaces added, placed by `alignment`.
+private func padded(_ line: String, by extra: Int, alignment: HorizontalAlignment) -> String {
+    guard extra > 0 else { return line }
+    let (before, after) = split(extra, alignment: alignment)
+    return String(repeating: " ", count: before) + line + String(repeating: " ", count: after)
+}
+
+/// How many of `extra` columns go before and after content placed by `alignment`.
+private func split(_ extra: Int, alignment: HorizontalAlignment) -> (before: Int, after: Int) {
+    switch alignment {
+    case .leading: (0, extra)
+    case .center: (extra / 2, extra - extra / 2)
+    case .trailing: (extra, 0)
+    }
+}
+
+/// Cuts or pads lines of `width` columns to `height` lines, placing them by `alignment`.
+private func fitHeight(_ lines: [String], width: Int, height: Int, alignment: VerticalAlignment) -> [String] {
+    let height = max(0, height)
+    var lines = lines
     if lines.count > height {
         lines = Array(lines.prefix(height))
     } else if lines.count < height {
         let extra = height - lines.count
-        let above = switch alignment.vertical {
+        let above = switch alignment {
         case .top: 0
         case .center: extra / 2
         case .bottom: extra
@@ -154,13 +198,14 @@ func origin(of child: CellSize, in size: CellSize, alignment: Alignment) -> (x: 
 
 /// Draws `layer` over `lines` with its top-left corner at `origin`, covering every cell of the
 /// layer, spaces included. Styles on either side of the layer are kept, and wide characters cut by
-/// its edges become spaces. Each line of `lines` is `width` columns.
-func composite(_ layer: [String], over lines: [String], at origin: (x: Int, y: Int), width: Int) -> [String] {
+/// its edges become spaces. Each line of `lines` is `width` columns, and each of `layer` is
+/// `layerWidth`.
+func composite(_ layer: [String], layerWidth: Int, over lines: [String], at origin: (x: Int, y: Int), width: Int) -> [String] {
     var lines = lines
     for (row, line) in layer.enumerated() {
         let y = origin.y + row
         guard lines.indices.contains(y), origin.x < width else { continue }
-        let end = min(width, origin.x + ANSI.displayWidth(line))
+        let end = min(width, origin.x + layerWidth)
         guard end > origin.x else { continue }
         let base = lines[y]
         lines[y] = TextBlock.slice(base, from: 0, to: origin.x)

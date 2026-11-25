@@ -143,6 +143,17 @@ public struct Style: Hashable, Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// Applies only the style's colors and attributes to one line, as ``render(_:)`` does for a
+    /// style with no box settings (padding, size, border, margin), without measuring the line.
+    package func renderLine(_ line: String) -> String {
+        styled(line)
+    }
+
+    /// The SGR sequence that sets `color` as the foreground, or nil for no color.
+    package static func foregroundSequence(_ color: Color?) -> String? {
+        color.flatMap { SGR.sequence([.color(.foreground, $0)]) }
+    }
+
     // MARK: Helpers
 
     private func with(_ change: (inout Style) -> Void) -> Style {

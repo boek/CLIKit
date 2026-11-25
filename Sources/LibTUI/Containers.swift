@@ -97,7 +97,7 @@ struct GeometryNode: LayoutNode {
     }
 
     func render(_ size: CellSize) -> [String] {
-        fit(content(size).render(size), in: size)
+        fit(content(size).render(size), width: size.width, in: size)
     }
     func regions(_ size: CellSize) -> [Region] {
         content(size).regions(size).placed(at: (0, 0), within: size)
@@ -148,7 +148,7 @@ final class WidthNode: LayoutNode {
 
     func render(_ size: CellSize) -> [String] {
         let width = offers[size] ?? size.width
-        return fit(content(width).render(size), in: size)
+        return fit(content(width).render(size), width: size.width, in: size)
     }
     func regions(_ size: CellSize) -> [Region] {
         content(offers[size] ?? size.width).regions(size).placed(at: (0, 0), within: size)

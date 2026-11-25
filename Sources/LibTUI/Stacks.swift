@@ -94,22 +94,27 @@ struct StackNode: LayoutNode {
 
     func render(_ size: CellSize) -> [String] {
         let sizes = childSizes(for: Proposal(width: size.width, height: size.height))
+        // Each child draws exactly its size, so lines are placed without measuring them.
         let blocks = zip(children, sizes).map { child, childSize in child.render(childSize) }
         switch axis {
         case .vertical:
+            let width = max(0, size.width)
             var lines: [String] = []
-            for (index, block) in blocks.enumerated() {
-                if index > 0 { lines += blank(CellSize(width: size.width, height: spacing)) }
-                lines += fit(block, in: CellSize(width: size.width, height: block.count), alignment: Alignment(horizontal: alignment.horizontal, vertical: .top))
+            for (index, (block, childSize)) in zip(blocks, sizes).enumerated() {
+                if index > 0 { lines += blank(CellSize(width: width, height: spacing)) }
+                lines += fit(block, width: childSize.width, in: CellSize(width: width, height: block.count),
+                             alignment: Alignment(horizontal: alignment.horizontal, vertical: .top))
             }
-            return fit(lines, in: size)
+            return fit(lines, width: width, in: size)
         case .horizontal:
             let gap = String(repeating: " ", count: spacing)
             let placed = zip(blocks, sizes).map { block, childSize in
-                fit(block, in: CellSize(width: childSize.width, height: size.height), alignment: Alignment(horizontal: .leading, vertical: alignment.vertical))
+                fit(block, width: childSize.width, in: CellSize(width: childSize.width, height: size.height),
+                    alignment: Alignment(horizontal: .leading, vertical: alignment.vertical))
             }
             let rows = (0..<max(0, size.height)).map { row in placed.map { $0[row] }.joined(separator: gap) }
-            return fit(rows, in: size)
+            let width = sizes.map { max(0, $0.width) }.reduce(0, +) + gaps
+            return fit(rows, width: width, in: size)
         }
     }
 
@@ -302,8 +307,8 @@ struct LayerNode: LayoutNode {
     func render(_ size: CellSize) -> [String] {
         var lines = base?.render(size) ?? blank(size)
         for (layer, frame) in placedLayers(in: size) {
-            lines = composite(layer.render(CellSize(width: frame.width, height: frame.height)), over: lines,
-                              at: (frame.x, frame.y), width: size.width)
+            lines = composite(layer.render(CellSize(width: frame.width, height: frame.height)), layerWidth: frame.width,
+                              over: lines, at: (frame.x, frame.y), width: size.width)
         }
         return lines
     }

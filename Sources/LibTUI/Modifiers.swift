@@ -123,10 +123,11 @@ struct PaddedNode: LayoutNode {
         let inner = CellSize(width: max(0, size.width - horizontal), height: max(0, size.height - vertical))
         let leading = String(repeating: " ", count: insets.leading)
         let trailing = String(repeating: " ", count: insets.trailing)
-        let lines = blank(CellSize(width: size.width, height: insets.top))
+        let width = inner.width + horizontal
+        let lines = blank(CellSize(width: width, height: insets.top))
             + child.render(inner).map { leading + $0 + trailing }
-            + blank(CellSize(width: size.width, height: insets.bottom))
-        return fit(lines, in: size)
+            + blank(CellSize(width: width, height: insets.bottom))
+        return fit(lines, width: width, in: size)
     }
 
     func regions(_ size: CellSize) -> [Region] {
@@ -205,7 +206,7 @@ struct FrameNode: LayoutNode {
     func render(_ size: CellSize) -> [String] {
         let content = child.size(for: Proposal(width: size.width, height: size.height))
         let fitted = CellSize(width: min(content.width, size.width), height: min(content.height, size.height))
-        return fit(child.render(fitted), in: size, alignment: alignment)
+        return fit(child.render(fitted), width: fitted.width, in: size, alignment: alignment)
     }
 
     func regions(_ size: CellSize) -> [Region] {
@@ -234,7 +235,8 @@ struct StyledNode: LayoutNode {
     func size(for proposal: Proposal) -> CellSize { child.size(for: proposal) }
 
     func render(_ size: CellSize) -> [String] {
-        child.render(size).map { style.render($0) }
+        // The style only has colors and attributes, which don't change a line's width.
+        child.render(size).map { style.renderLine($0) }
     }
 
     func regions(_ size: CellSize) -> [Region] { child.regions(size) }
@@ -248,14 +250,15 @@ struct BorderedView<Content: View>: View, PrimitiveView {
     let color: Color?
 
     func makeNode() -> any LayoutNode {
-        BorderedNode(child: LibTUI.makeNode(content), style: Style().border(border, sides: sides, color: color), sides: sides)
+        BorderedNode(child: LibTUI.makeNode(content), border: border, sides: sides, color: color)
     }
 }
 
 struct BorderedNode: LayoutNode {
     let child: any LayoutNode
-    let style: Style
+    let border: Border
     let sides: Border.Sides
+    let color: Color?
 
     private var horizontal: Int { (sides.contains(.leading) ? 1 : 0) + (sides.contains(.trailing) ? 1 : 0) }
     private var vertical: Int { (sides.contains(.top) ? 1 : 0) + (sides.contains(.bottom) ? 1 : 0) }
@@ -270,7 +273,22 @@ struct BorderedNode: LayoutNode {
 
     func render(_ size: CellSize) -> [String] {
         let inner = CellSize(width: max(0, size.width - horizontal), height: max(0, size.height - vertical))
-        return fit(TextBlock.lines(style.render(child.render(inner).joined(separator: "\n"))), in: size)
+        // The child draws exactly `inner`, so the border goes straight around its lines.
+        let open = Style.foregroundSequence(color)
+        func paint(_ text: String) -> String { open.map { $0 + text + ANSI.reset } ?? text }
+        let leading = sides.contains(.leading) ? paint(border.leading) : ""
+        let trailing = sides.contains(.trailing) ? paint(border.trailing) : ""
+        func edge(_ start: String, _ fill: String, _ end: String) -> String {
+            paint((sides.contains(.leading) ? start : "") + String(repeating: fill, count: inner.width)
+                + (sides.contains(.trailing) ? end : ""))
+        }
+        var lines: [String] = []
+        if sides.contains(.top) { lines.append(edge(border.topLeading, border.top, border.topTrailing)) }
+        lines += child.render(inner).map { leading + $0 + trailing }
+        if sides.contains(.bottom) { lines.append(edge(border.bottomLeading, border.bottom, border.bottomTrailing)) }
+        // Borders of characters other than one column wide are measured.
+        guard border.isSingleWidth else { return fit(lines, in: size) }
+        return fit(lines, width: inner.width + horizontal, in: size)
     }
 
     func regions(_ size: CellSize) -> [Region] {
@@ -319,5 +337,13 @@ struct RegionNode: LayoutNode {
     func regions(_ size: CellSize) -> [Region] {
         let own = CellRect(size)
         return child.regions(size) + (own.isEmpty ? [] : [Region(id: id, rects: [own])])
+    }
+}
+
+private extension Border {
+    /// Whether every character of the border is one column wide, as the layout assumes.
+    var isSingleWidth: Bool {
+        [top, bottom, leading, trailing, topLeading, topTrailing, bottomLeading, bottomTrailing]
+            .allSatisfy { ANSI.displayWidth($0) == 1 }
     }
 }

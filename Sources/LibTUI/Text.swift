@@ -114,9 +114,7 @@ struct TextNode: LayoutNode {
     }
 
     func render(_ size: CellSize) -> [String] {
-        let lines = lines(width: size.width, height: size.height)
-            .map { TextBlock.pad($0, toWidth: size.width, alignment: alignment) }
-        return fit(lines, in: size)
+        fit(lines(width: size.width, height: size.height), in: size, alignment: Alignment(horizontal: alignment, vertical: .top))
     }
 }
 

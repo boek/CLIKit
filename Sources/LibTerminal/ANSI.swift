@@ -28,6 +28,7 @@ public enum ANSI {
 
     /// The number of terminal columns the text occupies, ignoring escape sequences.
     public static func displayWidth(_ text: some StringProtocol) -> Int {
+        if let width = asciiWidth(text.utf8) { return width }
         var scanner = Scanner()
         var width = 0
         for character in text where scanner.isVisible(character) {
@@ -38,6 +39,7 @@ public enum ANSI {
 
     /// Drops visible characters past `width` columns. Escape sequences are kept so styles still reset.
     public static func truncate(_ text: some StringProtocol, toWidth width: Int) -> String {
+        if let textWidth = asciiWidth(text.utf8), textWidth <= width { return String(text) }
         var scanner = Scanner()
         var used = 0
         var result = ""
@@ -113,7 +115,38 @@ public enum ANSI {
         }
     }
 
+    /// The width of text that's all ASCII, read byte by byte, skipping escape sequences as
+    /// ``Scanner`` does; nil if any byte isn't ASCII. Most text is ASCII, and this avoids looking
+    /// up Unicode properties for each character.
+    private static func asciiWidth(_ bytes: some Collection<UInt8>) -> Int? {
+        var width = 0
+        var state = AsciiState.text
+        for byte in bytes {
+            guard byte < 0x80 else { return nil }
+            switch state {
+            case .text:
+                if byte == 0x1B { state = .escape } else if byte >= 0x20 && byte != 0x7F { width += 1 }
+            case .escape:
+                switch byte {
+                case UInt8(ascii: "["): state = .csi
+                case UInt8(ascii: "]"), UInt8(ascii: "P"), UInt8(ascii: "_"), UInt8(ascii: "^"), UInt8(ascii: "X"): state = .string
+                default: state = .text
+                }
+            case .csi:
+                if (0x40...0x7e).contains(byte) { state = .text }
+            case .string:
+                if byte == 0x07 { state = .text } else if byte == 0x1B { state = .stringEscape }
+            case .stringEscape:
+                state = byte == UInt8(ascii: "\\") ? .text : .string
+            }
+        }
+        return width
+    }
+
+    private enum AsciiState { case text, escape, csi, string, stringEscape }
+
     static func displayWidth(of character: Character) -> Int {
+        if let ascii = character.asciiValue { return ascii >= 0x20 && ascii != 0x7F ? 1 : 0 }
         let scalars = character.unicodeScalars
         guard let first = scalars.first else { return 0 }
         let value = first.value

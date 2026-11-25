@@ -71,7 +71,7 @@ struct Renderer {
     }
 
     mutating func render(_ view: String) throws {
-        let lines = layout(view)
+        let (lines, widths) = layout(view)
         guard lines != screenLines || !pendingPrints.isEmpty else { return }
 
         var text = ""
@@ -97,7 +97,7 @@ struct Renderer {
             if index < screenLines.count && index < linesRendered && screenLines[index] == line { continue }
             text += line
             // Skip the erase when the line fills the row; it would delete the last column.
-            if size.columns <= 0 || ANSI.displayWidth(line) < size.columns {
+            if size.columns <= 0 || widths[index] < size.columns {
                 text += ANSI.eraseLineRight
             }
         }
@@ -163,18 +163,34 @@ struct Renderer {
         ANSI.cursorUp(linesRendered - 1) + "\r"
     }
 
-    private func layout(_ view: String) -> [String] {
-        var lines = splitLines(colorProfile.convert(view)).map { truncateToWidth(String($0)) }
+    /// The frame's lines, cut to the window, and each one's width.
+    private func layout(_ view: String) -> (lines: [String], widths: [Int]) {
+        var split = splitLines(colorProfile.convert(view))
         // Lines above the top of the screen can't be reached to redraw, so keep the bottom.
-        if size.rows > 0 && lines.count > size.rows {
-            lines.removeFirst(lines.count - size.rows)
+        if size.rows > 0 && split.count > size.rows {
+            split.removeFirst(split.count - size.rows)
         }
-        return lines
+        var lines: [String] = []
+        var widths: [Int] = []
+        lines.reserveCapacity(split.count)
+        widths.reserveCapacity(split.count)
+        for piece in split {
+            // Views are laid out in the window's width, so lines rarely need cutting: measure first.
+            var line = String(piece)
+            var width = ANSI.displayWidth(line)
+            if size.columns > 0 && width > size.columns {
+                line = ANSI.truncate(line, toWidth: size.columns)
+                width = ANSI.displayWidth(line)
+            }
+            lines.append(line)
+            widths.append(width)
+        }
+        return (lines, widths)
     }
 
     private func splitLines(_ text: String) -> [Substring] {
         // "\r\n" is a single Character, so normalize it before splitting on "\n".
-        let normalized = text.contains("\r\n") ? text.replacing("\r\n", with: "\n") : text
+        let normalized = text.utf8.contains(UInt8(ascii: "\r")) && text.contains("\r\n") ? text.replacing("\r\n", with: "\n") : text
         return normalized.split(separator: "\n", omittingEmptySubsequences: false)
     }
 

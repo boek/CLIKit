@@ -1,4 +1,6 @@
 import Foundation
+import LibStyle
+import LibTerminal
 import LibTUI
 import Testing
 
@@ -98,6 +100,44 @@ private func plain(_ text: String) -> String {
     #expect(Text("hi").padding(.horizontal, 1).border(.normal).render() == "┌────┐\n│ hi │\n└────┘")
     #expect(Text("hello world").border().render(width: 7) == "╭─────╮\n│hello│\n│world│\n╰─────╯")
     #expect(Text("hi").border(.normal, sides: .horizontal).render() == "──\nhi\n──")
+}
+
+@Test func bordersMatchStyleBorders() {
+    let content = "hi\nthere"
+    for (border, sides, color) in [(Border.rounded, Border.Sides.all, Color?.none), (.thick, [.top, .leading], .red), (.ascii, .vertical, .ansi256(204))] {
+        let view = Text(content).frame(width: 5, alignment: .leading).border(border, sides: sides, color: color).render()
+        let styled = Style().width(5).border(border, sides: sides, color: color).render(content)
+        #expect(view == styled, "\(sides)")
+    }
+}
+
+@Test func bordersOfWideCharactersFitTheirFrame() {
+    let wide = Border(top: "＝", bottom: "＝", leading: "｜", trailing: "｜",
+                      topLeading: "＋", topTrailing: "＋", bottomLeading: "＋", bottomTrailing: "＋")
+    let lines = Text("abc").border(wide).frame(width: 5, height: 3).render().split(separator: "\n")
+    #expect(lines.count == 3)
+    #expect(lines.allSatisfy { ANSI.displayWidth($0) == 5 }, "Borders wider than the layout assumes are cut to the frame")
+}
+
+@Test func bordersShorterThanTheirEdgesKeepTheEdges() {
+    #expect(Text("hi").border().frame(height: 2).render() == "╭──╮\n╰──╯")
+}
+
+/// Every line a view draws is exactly as wide as the view, which containers rely on to place lines
+/// without measuring them, even when content overflows what it's offered.
+@Test func overflowingContentStillFillsItsSizeExactly() {
+    let cases: [(String, any View, Int, Int)] = [
+        ("padding wider than the frame", "hi".padding(.horizontal, 3).frame(width: 4, height: 1), 4, 1),
+        ("fixed frame wider than the stack", HStack { "ab".frame(width: 6); "cd" }.frame(width: 5, height: 1), 5, 1),
+        ("wide characters cut by a stack", VStack { "漢字漢字" }.frame(width: 3, height: 1), 3, 1),
+        ("border around a fixed frame", "x".frame(width: 8).border().frame(width: 6, height: 3), 6, 3),
+        ("overlay larger than its base", "base".overlay { "a much longer layer" }.padding(.leading, 1), 5, 1),
+    ]
+    for (name, view, width, height) in cases {
+        let lines = view.render().split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.count == height, "\(name)")
+        #expect(lines.allSatisfy { ANSI.displayWidth($0) == width }, "\(name): \(lines)")
+    }
 }
 
 @Test func styleModifiersApplyToEverything() {
