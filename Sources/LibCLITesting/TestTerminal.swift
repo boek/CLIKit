@@ -65,6 +65,9 @@ public final class TestTerminal: @unchecked Sendable {
     private var written = Data()
     private var currentSize: Terminal.Size
     private var inKeyMode = false
+    private var hasEnteredKeyMode = false
+    private var resumedCount = 0
+    private var stoppedCount = 0
     private var signalHandlers: [Terminal.Signal: @Sendable () -> Void] = [:]
     private let answers: [Answer]
 
@@ -86,7 +89,12 @@ public final class TestTerminal: @unchecked Sendable {
             stdin: .init(
                 isTTY: true,
                 beginKeyInput: { [self] in
-                    lock.withLock { inKeyMode = true }
+                    lock.withLock {
+                        // Entering key mode again in the same run means the app took the terminal back.
+                        if hasEnteredKeyMode { resumedCount += 1 }
+                        hasEnteredKeyMode = true
+                        inKeyMode = true
+                    }
                     return { [self] in lock.withLock { inKeyMode = false } }
                 },
                 waitForInput: { [self] timeout in
@@ -118,7 +126,8 @@ public final class TestTerminal: @unchecked Sendable {
             observeSignal: { [self] signal, handler in
                 lock.withLock { signalHandlers[signal] = handler }
                 return { [self] in lock.withLock { signalHandlers[signal] = nil } }
-            }
+            },
+            stopProcess: { [self] in lock.withLock { stoppedCount += 1 } }
         )
     }
 
@@ -178,9 +187,28 @@ public final class TestTerminal: @unchecked Sendable {
         lock.withLock { !signalHandlers.isEmpty }
     }
 
-    /// Whether the program has the input in raw key mode.
+    /// Whether the program has the input in raw key mode. It's off while an app has suspended to
+    /// hand the terminal to another process.
     public var isInKeyMode: Bool {
         lock.withLock { inKeyMode }
+    }
+
+    /// How many times the app running now, or last run with ``run(_:timeout:script:)-(Scene,_,_)``,
+    /// has handed the terminal to another process and taken it back.
+    public var suspensions: Int {
+        lock.withLock { resumedCount }
+    }
+
+    /// How many times the app has stopped the process for job control. The test terminal records
+    /// the stop and carries on, as if the shell continued it right away.
+    public var processStops: Int {
+        lock.withLock { stoppedCount }
+    }
+
+    /// Writes to the screen as another process would, such as one the app suspended for: an
+    /// editor or a command's output.
+    public func writeToScreen(_ text: String) {
+        lock.withLock { written.append(Data(text.utf8)) }
     }
 
     // MARK: Output
@@ -239,6 +267,10 @@ public final class TestTerminal: @unchecked Sendable {
         let scene = scene.configuration { configuration in
             configuration.framesPerSecond = 0
             configuration.colorProfile = .trueColor
+        }
+        lock.withLock {
+            hasEnteredKeyMode = false
+            resumedCount = 0
         }
         let failure = LockedBox<(any Error)?>(nil)
         let scriptTask = Task.detached { [self] in

@@ -66,6 +66,13 @@ public struct Terminal {
             return try wait(timeout)
         }
 
+        /// Enters key mode for a session that can leave it and enter it again, such as while another
+        /// process has the terminal. Nil when the input isn't a terminal or has no key mode.
+        package func beginKeyInputSession() throws -> KeyInputSession? {
+            guard isTTY, let beginKeyInput else { return nil }
+            return try KeyInputSession(begin: beginKeyInput)
+        }
+
         package func withKeyInput<Result>(
             isolation: isolated (any Actor)? = #isolation,
             _ run: (Bool) async throws -> Result
@@ -101,6 +108,36 @@ public struct Terminal {
         public func read(upToCount count: Int) throws -> Data {
             guard count > 0 else { return Data() }
             return try read(count)
+        }
+    }
+
+    /// Key mode that can be left and entered again: raw input while an app runs, the terminal's
+    /// usual mode while another process uses it.
+    package final class KeyInputSession {
+        private let begin: () throws -> (() throws -> Void)
+        private var restore: (() throws -> Void)?
+
+        init(begin: @escaping () throws -> (() throws -> Void)) throws {
+            self.begin = begin
+            restore = try begin()
+        }
+
+        /// Returns the terminal to the mode it had before, until ``resume()``.
+        package func suspend() throws {
+            guard let restore else { return }
+            self.restore = nil
+            try restore()
+        }
+
+        /// Enters key mode again after ``suspend()``.
+        package func resume() throws {
+            guard restore == nil else { return }
+            restore = try begin()
+        }
+
+        /// Leaves key mode for good.
+        package func end() throws {
+            try suspend()
         }
     }
 
@@ -162,12 +199,37 @@ public struct Terminal {
     public typealias SignalObserver = (Signal, @escaping @Sendable () -> Void) -> (() -> Void)
 
     private let signalObserver: SignalObserver?
+    private let stopper: (@Sendable () -> Void)?
 
-    public init(stdin: Input, stdout: Output, stderr: Output, observeSignal: SignalObserver? = nil) {
+    /// - Parameter stopProcess: Stops the process for job control, as Ctrl-Z does in a shell,
+    ///   returning once it's continued. Nil where the process can't be stopped.
+    public init(
+        stdin: Input,
+        stdout: Output,
+        stderr: Output,
+        observeSignal: SignalObserver? = nil,
+        stopProcess: (@Sendable () -> Void)? = nil
+    ) {
         self.stdin = stdin
         self.stdout = stdout
         self.stderr = stderr
         self.signalObserver = observeSignal
+        self.stopper = stopProcess
+    }
+
+    /// Whether ``stopProcess()`` can stop the process.
+    public var canStopProcess: Bool { stopper != nil }
+
+    /// What ``stopProcess()`` calls, for handing to other threads.
+    package var processStopper: (@Sendable () -> Void)? { stopper }
+
+    /// Stops the process and its process group, as Ctrl-Z does in a shell, returning when the shell
+    /// continues it with `fg`. Returns false, without stopping, where the terminal can't.
+    @discardableResult
+    public func stopProcess() -> Bool {
+        guard let stopper else { return false }
+        stopper()
+        return true
     }
 
     /// Calls the handler on an arbitrary thread each time the signal arrives, until the returned

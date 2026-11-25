@@ -20,17 +20,22 @@ public extension Terminal {
         let wait: ((Duration) throws -> Bool)? = { timeout in try input.waitForInput(timeout, waking: wake) }
         let interrupt: (() -> Void)? = wake.map { wake in { wake.signal() } }
         let observeSignal: SignalObserver? = observeSystemSignal
+        // A stop sent to the whole group, as the shell does for Ctrl-Z, takes any children along.
+        // It returns once the shell continues the process.
+        let stopProcess: (@Sendable () -> Void)? = { _ = kill(0, SIGTSTP) }
         #else
         let beginKeyInput: (() throws -> (() throws -> Void))? = nil
         let wait: ((Duration) throws -> Bool)? = nil
         let interrupt: (() -> Void)? = nil
         let observeSignal: SignalObserver? = nil
+        let stopProcess: (@Sendable () -> Void)? = nil
         #endif
         return Terminal(
             stdin: Input(tty: { input.isTerminal }, beginKeyInput: beginKeyInput, wait: wait, interrupt: interrupt, read: input.readChunk),
             stdout: systemOutput(output),
             stderr: systemOutput(error),
-            observeSignal: observeSignal
+            observeSignal: observeSignal,
+            stopProcess: stopProcess
         )
     }
 

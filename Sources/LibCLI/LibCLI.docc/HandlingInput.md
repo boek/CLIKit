@@ -97,3 +97,39 @@ answer reflects what will actually work.
 
 All input modes the runtime turns on are turned off again when the app exits, including after an
 error, so the shell gets ordinary input back.
+
+## Handing the terminal to another program
+
+``TerminalActions/runInForeground(_:arguments:environment:currentDirectory:)`` suspends the app,
+runs a program that uses the terminal itself, such as an editor, and takes the terminal back when
+the program exits:
+
+```swift
+@Environment(\.terminal) private var terminal
+...
+.onKeyPress(Keys.edit) {
+    Task {
+        let status = try await terminal.runInForeground("hx", arguments: [path])
+        reload()
+    }
+}
+```
+
+While the program runs, the app reads no input, draws nothing, and is back in the terminal's usual
+mode, as when it exits. Ctrl-C goes to the program. Afterwards the app reads the window's size again
+and draws in full; its views, state, focus, and tasks carry on as they were.
+
+``TerminalActions/suspend(isolation:_:)`` does the suspending for any work, such as running several
+programs in a row. Start programs that read the terminal with `ForegroundProcess`: Foundation's
+`Process` runs its child in a background process group, which the terminal stops as soon as it
+reads.
+
+Ctrl-Z arrives as a key in raw mode. To support job control, have it call
+``TerminalActions/suspendToShell()``, which stops the app until the shell continues it with `fg`:
+
+```swift
+.onKeyPress(.ctrl("z")) { Task { try await terminal.suspendToShell() } }
+```
+
+In tests, `TestTerminal` counts `suspensions` and `processStops`, and `writeToScreen(_:)` stands in
+for what another program draws.

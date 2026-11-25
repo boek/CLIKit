@@ -70,6 +70,31 @@ struct Renderer {
         try output.write(text)
     }
 
+    /// The modes in effect before ``suspend()``, which ``resume()`` turns back on.
+    private var suspendedModes: (altScreen: Bool, cursorHidden: Bool, bracketedPaste: Bool, mouse: MouseTracking?, reportsFocus: Bool)?
+
+    /// Hands the screen back as ``stop()`` does, for another process to use, remembering the
+    /// modes to turn back on in ``resume()``.
+    mutating func suspend() throws {
+        guard suspendedModes == nil else { return }
+        let modes = (isAltScreen, isCursorHidden, bracketedPaste, mouse, reportsFocus)
+        try stop()
+        suspendedModes = modes
+    }
+
+    /// Takes the screen back after ``suspend()``. What another process drew can't be known, so the
+    /// next frame is drawn in full: inline, below where the cursor was left; full screen, on a
+    /// cleared screen.
+    mutating func resume() throws {
+        guard let modes = suspendedModes else { return }
+        suspendedModes = nil
+        screenLines = []
+        linesRendered = 0
+        inlineLinesBeforeAltScreen = 0
+        try start(altScreen: modes.altScreen, bracketedPaste: modes.bracketedPaste, mouse: modes.mouse, reportsFocus: modes.reportsFocus)
+        if !modes.cursorHidden { try showCursor() }
+    }
+
     mutating func render(_ view: String) throws {
         let (lines, widths) = layout(view)
         guard lines != screenLines || !pendingPrints.isEmpty else { return }

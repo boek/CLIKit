@@ -19,16 +19,15 @@ extension Scene {
     ///   error writing to the terminal.
     public func run(on terminal: Terminal = .system) async throws {
         let scene = resolved()
-        let host = AppHost(scene: scene, terminal: terminal)
+        let keyInput = terminal.stdout.isTTY ? try terminal.stdin.beginKeyInputSession() : nil
+        let host = AppHost(scene: scene, terminal: terminal, keyInput: keyInput)
         let trace = host.trace
         do {
-            if terminal.stdout.isTTY {
-                try await terminal.stdin.withKeyInput { _ in try await host.run() }
-            } else {
-                try await host.run()
-            }
+            try await host.run()
+            try keyInput?.end()
             await trace.finish()
         } catch {
+            try? keyInput?.end()
             await trace.finish()
             throw error
         }
@@ -53,9 +52,15 @@ private enum HostEvent: Sendable {
 private final class RequestQueue: @unchecked Sendable {
     private let lock = NSLock()
     private var requests: [TerminalControl] = []
+    private var isClosed = false
 
-    func append(_ request: TerminalControl) {
-        lock.withLock { requests.append(request) }
+    /// Adds a request, returning false once the app has ended.
+    func append(_ request: TerminalControl) -> Bool {
+        lock.withLock {
+            guard !isClosed else { return false }
+            requests.append(request)
+            return true
+        }
     }
 
     func drain() -> [TerminalControl] {
@@ -63,6 +68,26 @@ private final class RequestQueue: @unchecked Sendable {
             defer { requests.removeAll() }
             return requests
         }
+    }
+
+    /// Refuses new requests, returning those never carried out.
+    func close() -> [TerminalControl] {
+        lock.withLock {
+            isClosed = true
+            defer { requests.removeAll() }
+            return requests
+        }
+    }
+}
+
+/// Whether another process has the terminal, read by signal handlers on other threads.
+private final class SuspendedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
     }
 }
 
@@ -78,7 +103,9 @@ final class AppHost {
     private let events: AsyncStream<HostEvent>
     private let continuation: AsyncStream<HostEvent>.Continuation
     private let tasks = TaskSet()
-    private let reader: InputReader
+    private var reader: InputReader
+    private let keyInput: Terminal.KeyInputSession?
+    private let suspended = SuspendedFlag()
     private let queries = QueryRegistry()
     private let requests = RequestQueue()
     private let frameInterval: Duration?
@@ -95,10 +122,11 @@ final class AppHost {
     /// Where the views' mouse regions were in the frame last drawn, for filling in mouse events.
     private var regions: [Region] = []
 
-    init(scene: ResolvedScene, terminal: Terminal) {
+    init(scene: ResolvedScene, terminal: Terminal, keyInput: Terminal.KeyInputSession?) {
         self.scene = scene
         configuration = scene.configuration
         self.terminal = terminal
+        self.keyInput = keyInput
         (events, continuation) = AsyncStream<HostEvent>.makeStream()
         send = { [continuation] in continuation.yield($0) }
         reader = InputReader(input: terminal.stdin)
@@ -133,9 +161,11 @@ final class AppHost {
         installEnvironment()
 
         if configuration.handlesSignals {
+            // While another process has the terminal, Ctrl-C is its, and the size is read again after.
+            let suspended = suspended
             stopObservingSignals = [
-                terminal.observe(.windowSizeChanged) { send(.resize) },
-                terminal.observe(.interrupt) { send(.control(.interrupt)) },
+                terminal.observe(.windowSizeChanged) { if !suspended.isSet { send(.resize) } },
+                terminal.observe(.interrupt) { if !suspended.isSet { send(.control(.interrupt)) } },
                 terminal.observe(.terminate) { send(.control(.quit)) },
             ]
         }
@@ -143,13 +173,7 @@ final class AppHost {
         // The starting size reaches the views before the first frame.
         if terminal.stdout.isTTY { resize() }
         try render()
-        if graph.handlesKeys || terminal.stdin.isTTY {
-            reader.start(
-                deliver: { send(.input($0)) },
-                end: { send(.control(.quit)) },
-                fail: { send(.failed($0)) }
-            )
-        }
+        startReading()
 
         var ending: Ending?
         loop: for await event in events {
@@ -160,7 +184,7 @@ final class AppHost {
                     if case .interrupt = handle(input) {
                         ending = .interrupted
                     } else {
-                        ending = try performRequests()
+                        ending = try await performRequests()
                     }
                     if ending != nil { break loop }
                 }
@@ -170,9 +194,10 @@ final class AppHost {
                 invalidationPending = false
                 needsRender = true
             case .control(let control):
-                ending = try performRequests() ?? perform(control)
+                ending = try await performRequests()
+                if ending == nil { ending = try await perform(control) }
             case .requests:
-                ending = try performRequests()
+                ending = try await performRequests()
             case .flush:
                 flushScheduled = false
             case .failed(let error):
@@ -197,12 +222,50 @@ final class AppHost {
         case exit(Exit)
     }
 
-    /// Carries out the views' waiting requests in order, stopping at one that ends the app.
-    private func performRequests() throws -> Ending? {
+    /// Carries out the views' waiting requests in order, stopping at one that ends the app. The
+    /// rest are dropped, and suspensions among them fail.
+    private func performRequests() async throws -> Ending? {
         for request in requests.drain() {
-            if let ending = try perform(request) { return ending }
+            if let ending = try await perform(request) { return ending }
         }
         return nil
+    }
+
+    /// Reads input on its own thread, when there's anything to read keys from.
+    private func startReading() {
+        guard graph.handlesKeys || terminal.stdin.isTTY else { return }
+        let send = send
+        reader.start(
+            deliver: { send(.input($0)) },
+            end: { send(.control(.quit)) },
+            fail: { send(.failed($0)) }
+        )
+    }
+
+    /// Hands the terminal to the suspension's work and takes it back once the work is done, then
+    /// draws in full.
+    private func suspend(_ suspension: Suspension) async throws {
+        defer { suspension.resume() }
+        suspended.isSet = true
+        // Every step that changed the terminal is undone, even if a later one fails.
+        reader.stop()
+        do {
+            try renderer.suspend()
+            try keyInput?.suspend()
+        } catch {
+            suspension.fail(error)
+            throw error
+        }
+        suspension.release()
+        await suspension.waitUntilFinished()
+
+        try keyInput?.resume()
+        try renderer.resume()
+        suspended.isSet = false
+        reader = InputReader(input: terminal.stdin)
+        startReading()
+        // The window may have changed size meanwhile, unseen.
+        resize()
     }
 
     private enum Outcome { case handled, interrupt }
@@ -236,12 +299,15 @@ final class AppHost {
     }
 
     /// Carries out a request, returning how the app ends if it ends it.
-    private func perform(_ control: TerminalControl) throws -> Ending? {
+    private func perform(_ control: TerminalControl) async throws -> Ending? {
         if trace.isOn { trace(.action(control.description)) }
         switch control {
         case .quit: return .quit
         case .interrupt: return .interrupted
         case .exit(let request): return .exit(request)
+        case .suspend(let suspension):
+            try await suspend(suspension)
+            return nil
         default:
             try performTerminal(control)
             return nil
@@ -255,7 +321,10 @@ final class AppHost {
         let queries = queries
         let requests = requests
         let request: @Sendable (TerminalControl) -> Void = { control in
-            requests.append(control)
+            guard requests.append(control) else {
+                if case .suspend(let suspension) = control { suspension.fail(CancellationError()) }
+                return
+            }
             send(.requests)
         }
         var environment = EnvironmentValues()
@@ -266,7 +335,9 @@ final class AppHost {
             control: request,
             ask: { query, timeout in
                 await queries.ask(query, timeout: timeout) { send(.control(.writeControlSequence($0))) }
-            }
+            },
+            requestSuspension: { request(.suspend($0)) },
+            stopProcess: terminal.processStopper
         )
         var size = renderer.size
         if size.columns <= 0 { size.columns = 80 }
@@ -286,7 +357,7 @@ final class AppHost {
 
     private func performTerminal(_ control: TerminalControl) throws {
         switch control {
-        case .quit, .interrupt, .exit: break
+        case .quit, .interrupt, .exit, .suspend: break
         case .enterAltScreen: try renderer.enterAltScreen()
         case .exitAltScreen: try renderer.exitAltScreen()
         case .clearScreen: try renderer.clearScreen()
@@ -362,6 +433,9 @@ final class AppHost {
     }
 
     private func tearDown() {
+        for case .suspend(let suspension) in requests.close() {
+            suspension.fail(CancellationError())
+        }
         reader.stop()
         graph.stop()
         tasks.cancelAll()
