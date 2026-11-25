@@ -64,7 +64,7 @@ public struct Text: View, Hashable, Sendable {
     }
 
     /// The text with each run's style applied, line by line.
-    var styledString: String {
+    package var styledString: String {
         runs.map { $0.style.render($0.string) }.joined()
     }
 }

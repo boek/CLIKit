@@ -1,4 +1,4 @@
-@testable import LibTUI
+import LibTUI
 import LibTerminal
 import Testing
 

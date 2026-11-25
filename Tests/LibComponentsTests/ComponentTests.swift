@@ -252,6 +252,14 @@ private func laidOut(_ position: ViewportPosition = ViewportPosition(), lines li
     #expect(!press(&position, .enter))
 }
 
+@Test func viewportsShowStyledText() {
+    let lines = (Text("bold").bold() + Text(" plain")).wrapped(toWidth: 5) + [Text("last")]
+    let view = Viewport(lines, position: .constant(.top))
+    #expect(lines.count == 3)
+    #expect(view.render(height: 2) == "\(esc)[1mbold\(esc)[0m \nplain")
+    #expect(plain(Viewport(lines, position: .constant(.bottom)).render(height: 2)) == "plain\nlast ")
+}
+
 @Test func viewportsShowTheLinesThatFit() {
     let bound = Bound(ViewportPosition.bottom)
     let view = Viewport(tenLines, position: bound.binding)

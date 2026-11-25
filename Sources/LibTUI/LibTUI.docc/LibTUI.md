@@ -105,7 +105,11 @@ Write colors at full fidelity: the 16 standard colors, the 256-color palette, or
 LibCLI's renderer converts them to what the terminal can show, so views don't need to know whether
 the terminal supports 24-bit color, 256 colors, or none.
 
-``TextBlock`` measures and reshapes text, accounting for escape sequences and wide characters.
+To build lines of styled text yourself, such as a document for LibComponents' `Viewport`, join
+``Text`` with `+` and lay it out with ``Text/wrapped(toWidth:)``, ``Text/truncated(toWidth:ellipsis:)``,
+and ``Text/width``, which keep each part's style without writing escape sequences.
+
+``TextBlock`` measures and reshapes strings, accounting for escape sequences and wide characters.
 
 ## Topics
 

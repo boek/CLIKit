@@ -45,7 +45,7 @@ public struct Style: Hashable, Sendable {
     public func strikethrough(_ on: Bool = true) -> Style { attribute(.strikethrough, on) }
 
     /// This style with `other` on top: its attributes are added, and its colors replace these.
-    func adding(_ other: Style) -> Style {
+    public func adding(_ other: Style) -> Style {
         with {
             $0.attributes.formUnion(other.attributes)
             $0.textColor = other.textColor ?? textColor
