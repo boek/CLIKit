@@ -157,10 +157,16 @@ struct StackNode: LayoutNode {
         let space = max(0, available - gaps)
         let idealTotal = ideals.map(length).reduce(0, +)
         var sizes = ideals
+        // How much each child can vary, measured once rather than in every comparison of a sort.
+        let largest = children.map { largest($0, across: across) }
+        func flexibility(_ index: Int) -> Int {
+            largest[index] - length(children[index].size(for: offer(along: 0, across: across, to: children[index])))
+        }
         if space >= idealTotal {
             var extra = space - idealTotal
-            let growable = children.indices.filter { largest(children[$0], across: across) > length(ideals[$0]) }
-            let order = growable.sorted { flexibility(of: children[$0], across: across) < flexibility(of: children[$1], across: across) }
+            let growable = children.indices.filter { largest[$0] > length(ideals[$0]) }
+            let flexibilities = Dictionary(uniqueKeysWithValues: growable.map { ($0, flexibility($0)) })
+            let order = growable.sorted { flexibilities[$0]! < flexibilities[$1]! }
             for (position, index) in order.enumerated() {
                 let share = extra / (order.count - position)
                 let size = children[index].size(for: offer(along: length(ideals[index]) + share, across: across, to: children[index]))
@@ -171,8 +177,9 @@ struct StackNode: LayoutNode {
             // Short of room, spacers keep only their minimum length; everything else shares the rest.
             let spacers = children.indices.filter { isSpacer(children[$0]) }
             var remaining = max(0, space - spacers.map { length(ideals[$0]) }.reduce(0, +))
-            let order = children.indices.filter { !isSpacer(children[$0]) }
-                .sorted { flexibility(of: children[$0], across: across) < flexibility(of: children[$1], across: across) }
+            let sized = children.indices.filter { !isSpacer(children[$0]) }
+            let flexibilities = Dictionary(uniqueKeysWithValues: sized.map { ($0, flexibility($0)) })
+            let order = sized.sorted { flexibilities[$0]! < flexibilities[$1]! }
             for (position, index) in order.enumerated() {
                 let share = remaining / (order.count - position)
                 let size = children[index].size(for: offer(along: share, across: across, to: children[index]))
@@ -187,14 +194,10 @@ struct StackNode: LayoutNode {
         ((child as? CachedNode)?.node ?? child) is SpacerNode
     }
 
+    /// A child's length when offered as much as it likes. Rigid views, whose length varies least,
+    /// are sized first, and spacers last.
     private func largest(_ child: any LayoutNode, across: Int?) -> Int {
         length(child.size(for: offer(along: Proposal.unbounded, across: across, to: child)))
-    }
-
-    /// How much a child's length can vary: rigid views go first, spacers last.
-    private func flexibility(of child: any LayoutNode, across: Int?) -> Int {
-        let smallest = length(child.size(for: offer(along: 0, across: across, to: child)))
-        return largest(child, across: across) - smallest
     }
 
     /// A proposal for a child. Spacers grow only along the stack, never less than their minimum

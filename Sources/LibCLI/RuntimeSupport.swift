@@ -112,7 +112,10 @@ final class TaskSet: @unchecked Sendable {
 
 /// Decodes keys from the terminal on a dedicated thread, since reads block.
 final class InputReader: @unchecked Sendable {
-    private static let pollInterval: Duration = .milliseconds(50)
+    /// How long a lone ESC waits for the rest of a sequence before it's the Escape key.
+    private static let escapeTimeout: Duration = .milliseconds(50)
+    /// How long to wait with nothing pending, when `stop()` can interrupt the wait.
+    private static let idleTimeout: Duration = .seconds(60)
 
     // Only touched by the reader thread once started.
     private let input: Terminal.Input
@@ -151,6 +154,7 @@ final class InputReader: @unchecked Sendable {
         guard isStarted else { return }
         isStarted = false
         lock.withLock { isStopped = true }
+        input.interruptWait()
         if input.supportsWaiting { finished.wait() }
     }
 
@@ -163,8 +167,11 @@ final class InputReader: @unchecked Sendable {
             if !events.isEmpty { deliver(events) }
         }
         while !stopped {
-            // A pending ESC with no input within one interval is the Escape key itself.
-            guard try input.waitForInput(timeout: Self.pollInterval) else {
+            // A pending ESC with no input within the escape timeout is the Escape key itself. With
+            // nothing pending, the thread sleeps until input arrives or `stop()` wakes it; inputs
+            // that can't be woken are checked every escape timeout so stopping stays prompt.
+            let timeout = decoder.hasPending || !input.supportsInterruptingWait ? Self.escapeTimeout : Self.idleTimeout
+            guard try input.waitForInput(timeout: timeout) else {
                 emit(decoder.flush())
                 continue
             }

@@ -81,26 +81,60 @@ extension GeometryReader: PrimitiveView {
     func makeNode() -> any LayoutNode {
         let graph = ViewGraph.building
         let context = graph.context
-        return GeometryNode { size in graph.restoring(context) { LibTUI.makeNode(content(size)) } }
+        return GeometryNode(builder: ReaderBuilder { size in graph.restoring(context) { LibTUI.makeNode(content(size)) } })
+    }
+}
+
+/// Builds a reader's content for what it's offered, once for each offer. Building registers the
+/// content's handlers, so drawing builds again unless the last build was for the offer drawn: the
+/// handlers in effect are the ones of the content on screen.
+@MainActor
+final class ReaderBuilder<Offer: Hashable> {
+    private let build: (Offer) -> any LayoutNode
+    private var nodes: [Offer: any LayoutNode] = [:]
+    private var lastBuilt: Offer?
+
+    init(_ build: @escaping (Offer) -> any LayoutNode) {
+        self.build = build
+    }
+
+    /// The content for `offer`, built if it hasn't been.
+    func node(for offer: Offer) -> any LayoutNode {
+        if let node = nodes[offer] { return node }
+        return rebuild(for: offer)
+    }
+
+    /// The content for `offer`, as drawn: built again unless it was built last.
+    func drawnNode(for offer: Offer) -> any LayoutNode {
+        if lastBuilt == offer, let node = nodes[offer] { return node }
+        return rebuild(for: offer)
+    }
+
+    private func rebuild(for offer: Offer) -> any LayoutNode {
+        let node = build(offer)
+        nodes[offer] = node
+        lastBuilt = offer
+        return node
     }
 }
 
 struct GeometryNode: LayoutNode {
-    let content: (CellSize) -> any LayoutNode
+    let builder: ReaderBuilder<CellSize>
 
     func size(for proposal: Proposal) -> CellSize {
         guard let width = proposal.width, let height = proposal.height else {
-            let probe = content(CellSize(width: proposal.width ?? 0, height: proposal.height ?? 0)).size(for: proposal)
+            let probe = builder.node(for: CellSize(width: proposal.width ?? 0, height: proposal.height ?? 0)).size(for: proposal)
             return CellSize(width: proposal.width ?? probe.width, height: proposal.height ?? probe.height)
         }
         return CellSize(width: width, height: height)
     }
 
     func render(_ size: CellSize) -> [String] {
-        fit(content(size).render(size), width: size.width, in: size)
+        fit(builder.drawnNode(for: size).render(size), width: size.width, in: size)
     }
+
     func regions(_ size: CellSize) -> [Region] {
-        content(size).regions(size).placed(at: (0, 0), within: size)
+        builder.node(for: size).regions(size).placed(at: (0, 0), within: size)
     }
 }
 
@@ -126,31 +160,32 @@ extension WidthReader: PrimitiveView {
     func makeNode() -> any LayoutNode {
         let graph = ViewGraph.building
         let context = graph.context
-        return WidthNode { width in graph.restoring(context) { LibTUI.makeNode(content(width)) } }
+        return WidthNode(builder: ReaderBuilder { width in graph.restoring(context) { LibTUI.makeNode(content(width)) } })
     }
 }
 
 final class WidthNode: LayoutNode {
-    let content: (Int?) -> any LayoutNode
+    let builder: ReaderBuilder<Int?>
     /// The width offered when the content chose each size, so it's drawn as it was measured: content
     /// built for the width it settled on could differ from content built for the width offered.
     private var offers: [CellSize: Int?] = [:]
 
-    init(content: @escaping (Int?) -> any LayoutNode) {
-        self.content = content
+    init(builder: ReaderBuilder<Int?>) {
+        self.builder = builder
     }
 
     func size(for proposal: Proposal) -> CellSize {
-        let size = content(proposal.width).size(for: proposal)
+        let size = builder.node(for: proposal.width).size(for: proposal)
         offers[size] = .some(proposal.width)
         return size
     }
 
     func render(_ size: CellSize) -> [String] {
         let width = offers[size] ?? size.width
-        return fit(content(width).render(size), width: size.width, in: size)
+        return fit(builder.drawnNode(for: width).render(size), width: size.width, in: size)
     }
+
     func regions(_ size: CellSize) -> [Region] {
-        content(offers[size] ?? size.width).regions(size).placed(at: (0, 0), within: size)
+        builder.node(for: offers[size] ?? size.width).regions(size).placed(at: (0, 0), within: size)
     }
 }

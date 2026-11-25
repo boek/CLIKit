@@ -346,3 +346,27 @@ private struct Tappable: View {
     press(1)
     #expect(trimmed(host.draw(Tappable())).first == "taps 2")
 }
+
+// MARK: Readers
+
+@MainActor
+private final class Recorder {
+    var widths: [Int?] = []
+}
+
+@Test func readersKeepTheHandlersOfTheContentTheyDraw() {
+    let host = Host()
+    let recorder = Recorder()
+    // The stack measures the reader at several widths before drawing it at one.
+    let view = HStack {
+        WidthReader { width in
+            Text(width.map { $0 < 10 ? "narrow" : "wide enough" } ?? "wide enough")
+                .onKeyPress(.up) { recorder.widths.append(width) }
+        }
+        Spacer()
+    }
+    #expect(trimmed(host.draw(view, width: 8)) == ["narrow"])
+    host.press(.up)
+    #expect(recorder.widths.count == 1)
+    #expect(recorder.widths.first.flatMap { $0 }.map { $0 < 10 } == true, "The handler is the drawn content's")
+}

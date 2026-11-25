@@ -17,6 +17,7 @@ public struct Terminal {
         private let tty: () -> Bool
         private let read: (Int) throws -> Data
         private let wait: ((Duration) throws -> Bool)?
+        private let interrupt: (() -> Void)?
         private let beginKeyInput: (() throws -> (() throws -> Void))?
 
         public var isTTY: Bool { tty() }
@@ -37,16 +38,27 @@ public struct Terminal {
             tty: @escaping () -> Bool,
             beginKeyInput: (() throws -> (() throws -> Void))?,
             wait: ((Duration) throws -> Bool)?,
+            interrupt: (() -> Void)? = nil,
             read: @escaping (Int) throws -> Data
         ) {
             self.tty = tty
             self.beginKeyInput = beginKeyInput
             self.wait = wait
+            self.interrupt = interrupt
             self.read = read
         }
 
         /// Whether `waitForInput(timeout:)` can return before input arrives.
         public var supportsWaiting: Bool { wait != nil }
+
+        /// Whether ``interruptWait()`` ends a wait early, so a reader can wait for input as long as
+        /// it likes and still stop promptly.
+        package var supportsInterruptingWait: Bool { wait != nil && interrupt != nil }
+
+        /// Makes a `waitForInput(timeout:)` in progress, or the next one, return false right away.
+        package func interruptWait() {
+            interrupt?()
+        }
 
         /// Returns true when input is ready, or immediately if the input cannot wait.
         public func waitForInput(timeout: Duration) throws -> Bool {

@@ -14,9 +14,12 @@ public enum TextBlock {
     /// The block's lines, treating `"\r\n"` as a line break and expanding tabs to four spaces.
     public static func lines(_ block: String) -> [String] {
         var text = block
-        if text.contains("\r\n") { text = text.replacing("\r\n", with: "\n") }
-        if text.contains("\t") { text = text.replacing("\t", with: "    ") }
-        return text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        // Checking bytes is much faster than searching characters, and most text has neither.
+        if text.utf8.contains(UInt8(ascii: "\r")), text.contains("\r\n") { text = text.replacing("\r\n", with: "\n") }
+        if text.utf8.contains(UInt8(ascii: "\t")) { text = text.replacing("\t", with: "    ") }
+        // A line feed always ends a character, so splitting the bytes splits the same places.
+        return text.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+            .map { String(Substring($0)) }
     }
 
     /// The width of the block's widest line.

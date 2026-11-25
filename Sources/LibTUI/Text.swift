@@ -78,10 +78,30 @@ extension Text: PrimitiveView {
     }
 }
 
-struct TextNode: LayoutNode {
+/// Text laid out. Stacks measure their children at several sizes, so the text is split into lines
+/// once and wrapped once for each width it's offered.
+final class TextNode: LayoutNode {
     let text: String
     let limit: Int?
     let alignment: HorizontalAlignment
+    private let paragraphs: [String]
+    private let idealWidth: Int
+    private var wrapped: [Int: [String]] = [:]
+
+    init(text: String, limit: Int?, alignment: HorizontalAlignment) {
+        self.text = text
+        self.limit = limit
+        self.alignment = alignment
+        paragraphs = TextBlock.lines(text)
+        idealWidth = paragraphs.map(ANSI.displayWidth).max() ?? 0
+    }
+
+    private func wrap(toWidth width: Int) -> [String] {
+        if let lines = wrapped[width] { return lines }
+        let lines = width >= idealWidth ? paragraphs : paragraphs.flatMap { TextBlock.wrap($0, toWidth: width) }
+        wrapped[width] = lines
+        return lines
+    }
 
     /// The lines at `width`, wrapped and limited.
     private func lines(width: Int?, height: Int?) -> [String] {
@@ -90,10 +110,7 @@ struct TextNode: LayoutNode {
         // clipped rather than dropping text.
         if width == 0 && !text.isEmpty { return [] }
         let height = height.map { max(1, $0) }
-        var lines = TextBlock.lines(text)
-        if let width {
-            lines = lines.flatMap { TextBlock.wrap($0, toWidth: width) }
-        }
+        var lines = width.map(wrap(toWidth:)) ?? paragraphs
         let maximum = [limit, height].compactMap { $0 }.min()
         if let maximum, lines.count > maximum {
             let keep = max(0, maximum)
@@ -107,10 +124,11 @@ struct TextNode: LayoutNode {
     }
 
     func size(for proposal: Proposal) -> CellSize {
-        let ideal = TextBlock.lines(text).map(ANSI.displayWidth).max() ?? 0
-        let width = proposal.width.map { min($0, ideal) } ?? ideal
+        let width = proposal.width.map { min($0, idealWidth) } ?? idealWidth
         let lines = lines(width: width, height: proposal.height)
-        return CellSize(width: lines.map(ANSI.displayWidth).max() ?? 0, height: lines.count)
+        // Unwrapped and unlimited, the lines are as wide as the widest paragraph.
+        let lineWidth = lines.count == paragraphs.count && width == idealWidth ? idealWidth : lines.map(ANSI.displayWidth).max() ?? 0
+        return CellSize(width: lineWidth, height: lines.count)
     }
 
     func render(_ size: CellSize) -> [String] {

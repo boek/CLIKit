@@ -16,15 +16,18 @@ public extension Terminal {
     internal static func system(input: FileHandle, output: FileHandle, error: FileHandle) -> Terminal {
         #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
         let beginKeyInput: (() throws -> (() throws -> Void))? = input.enterKeyMode
-        let wait: ((Duration) throws -> Bool)? = input.waitForInput
+        let wake = WakePipe.shared
+        let wait: ((Duration) throws -> Bool)? = { timeout in try input.waitForInput(timeout, waking: wake) }
+        let interrupt: (() -> Void)? = wake.map { wake in { wake.signal() } }
         let observeSignal: SignalObserver? = observeSystemSignal
         #else
         let beginKeyInput: (() throws -> (() throws -> Void))? = nil
         let wait: ((Duration) throws -> Bool)? = nil
+        let interrupt: (() -> Void)? = nil
         let observeSignal: SignalObserver? = nil
         #endif
         return Terminal(
-            stdin: Input(tty: { input.isTerminal }, beginKeyInput: beginKeyInput, wait: wait, read: input.readChunk),
+            stdin: Input(tty: { input.isTerminal }, beginKeyInput: beginKeyInput, wait: wait, interrupt: interrupt, read: input.readChunk),
             stdout: systemOutput(output),
             stderr: systemOutput(error),
             observeSignal: observeSignal
@@ -86,13 +89,22 @@ private extension FileHandle {
         }
     }
 
-    func waitForInput(_ timeout: Duration) throws -> Bool {
+    /// Waits until the handle is readable, the timeout passes, or `wake` is signaled, returning
+    /// whether input is ready.
+    func waitForInput(_ timeout: Duration, waking wake: WakePipe?) throws -> Bool {
         let (seconds, attoseconds) = timeout.components
         let milliseconds = Int32(clamping: seconds * 1000 + attoseconds / 1_000_000_000_000_000)
-        var descriptor = pollfd(fd: fileDescriptor, events: Int16(POLLIN), revents: 0)
+        var descriptors = [pollfd(fd: fileDescriptor, events: Int16(POLLIN), revents: 0)]
+        if let wake { descriptors.append(pollfd(fd: wake.readEnd, events: Int16(POLLIN), revents: 0)) }
         while true {
-            let ready = poll(&descriptor, 1, milliseconds)
-            if ready >= 0 { return ready > 0 }
+            let ready = poll(&descriptors, nfds_t(descriptors.count), milliseconds)
+            if ready >= 0 {
+                if let wake, descriptors.count > 1, descriptors[1].revents != 0 {
+                    wake.drain()
+                    return false
+                }
+                return ready > 0
+            }
             let error = terminalError()
             if error.code != .EINTR { throw error }
         }
@@ -149,3 +161,37 @@ private extension FileHandle {
         #endif
     }
 }
+
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+/// A pipe that wakes a thread waiting for input: writing a byte makes the read end readable, so a
+/// `poll` on it returns. One pipe serves the process; a stray wake only ends one wait early.
+final class WakePipe: Sendable {
+    static let shared = WakePipe()
+
+    let readEnd: Int32
+    private let writeEnd: Int32
+
+    private init?() {
+        var ends: [Int32] = [0, 0]
+        guard pipe(&ends) == 0 else { return nil }
+        for end in ends {
+            _ = fcntl(end, F_SETFL, fcntl(end, F_GETFL) | O_NONBLOCK)
+            _ = fcntl(end, F_SETFD, FD_CLOEXEC)
+        }
+        readEnd = ends[0]
+        writeEnd = ends[1]
+    }
+
+    func signal() {
+        var byte: UInt8 = 1
+        // A full pipe already wakes the waiter, so a failed write is fine.
+        _ = write(writeEnd, &byte, 1)
+    }
+
+    /// Empties the pipe after a wake.
+    func drain() {
+        var buffer = [UInt8](repeating: 0, count: 64)
+        while read(readEnd, &buffer, buffer.count) > 0 {}
+    }
+}
+#endif

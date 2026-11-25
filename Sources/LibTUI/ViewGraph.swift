@@ -15,10 +15,6 @@ package struct ViewPath: Hashable, CustomStringConvertible {
 
     package var components: [Component] = []
 
-    func appending(_ component: Component) -> ViewPath {
-        ViewPath(components: components + [component])
-    }
-
     /// Whether this path is `other` or one of its ancestors.
     func isPrefix(of other: ViewPath) -> Bool {
         components.count <= other.components.count && Array(other.components.prefix(components.count)) == components
@@ -168,9 +164,10 @@ package final class ViewGraph {
 
     /// Builds with `component` added to the path.
     func child<T>(_ component: ViewPath.Component, _ body: () -> T) -> T {
-        let saved = context
-        context.path = context.path.appending(component)
-        defer { context = saved }
+        // Extending the path in place saves copying it for every view. Everything that changes the
+        // context while building restores it, so the path ends as it started.
+        context.path.components.append(component)
+        defer { context.path.components.removeLast() }
         return body()
     }
 
@@ -195,11 +192,20 @@ package final class ViewGraph {
     func install<V: View>(_ view: V) {
         let path = context.path
         visited.insert(path)
+        // Reflecting a view is slow, and most view types have no dynamic properties: remember them.
+        let type = ObjectIdentifier(V.self)
+        guard !Self.typesWithoutProperties.contains(type) else { return }
+        var hasProperties = false
         for (index, child) in Mirror(reflecting: view).children.enumerated() {
             guard let property = child.value as? any GraphProperty else { continue }
+            hasProperties = true
             property.install(in: self, at: path, index: index)
         }
+        if !hasProperties { Self.typesWithoutProperties.insert(type) }
     }
+
+    /// View types found to have no dynamic properties, whose values needn't be reflected.
+    private static var typesWithoutProperties: Set<ObjectIdentifier> = []
 
     /// The storage for a view's property, made by `make` the first time.
     func storage<S: AnyObject>(at path: ViewPath, index: Int, make: () -> S) -> S {
@@ -319,7 +325,8 @@ package final class ViewGraph {
         } else {
             chain = []
         }
-        let rest = keyOrder.reversed().filter { !chain.contains($0) }
+        let inChain = Set(chain)
+        let rest = keyOrder.reversed().filter { !inChain.contains($0) }
         for path in chain + rest {
             guard let handler = keyHandlers[path], isActive(handler.scope) else { continue }
             if handler.handle(key) == .handled { return true }

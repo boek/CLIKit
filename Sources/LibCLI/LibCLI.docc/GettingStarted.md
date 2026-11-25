@@ -95,6 +95,22 @@ Work that can fail ends the app from the task when it has to:
 }
 ```
 
+While a task runs on the main actor, the app can't take keys or redraw. Do slow work, such as
+reading and splitting a large file, in a detached task and keep only the result:
+
+```swift
+.task {
+    let path = path
+    do {
+        lines = try await Task.detached {
+            TextBlock.lines(try String(contentsOfFile: path, encoding: .utf8))
+        }.value
+    } catch {
+        exit(1, message: "Can't read \(path): \(error.localizedDescription)")
+    }
+}
+```
+
 ## Choose how it runs
 
 Scene modifiers set how the window draws and what it asks of the terminal:

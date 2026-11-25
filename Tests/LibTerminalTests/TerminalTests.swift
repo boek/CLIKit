@@ -4,6 +4,28 @@ import Foundation
 import Testing
 @testable import LibTerminal
 
+@Test func systemInputWaitsUntilInputOrAnInterrupt() throws {
+    let pipe = Pipe()
+    let terminal = Terminal.system(input: pipe.fileHandleForReading, output: .nullDevice, error: .nullDevice)
+    let input = terminal.stdin
+    #expect(input.supportsInterruptingWait)
+
+    // An interrupt ends a long wait right away, even one that started first.
+    let clock = ContinuousClock()
+    let start = clock.now
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { input.interruptWait() }
+    #expect(try input.waitForInput(timeout: .seconds(10)) == false)
+    #expect(clock.now - start < .seconds(5))
+
+    // An interrupt before the wait ends the next one, and only that one.
+    input.interruptWait()
+    #expect(try input.waitForInput(timeout: .seconds(10)) == false)
+    #expect(try input.waitForInput(timeout: .milliseconds(20)) == false, "Times out with nothing to read")
+
+    pipe.fileHandleForWriting.write(Data("x".utf8))
+    #expect(try input.waitForInput(timeout: .seconds(10)), "Input is still reported")
+}
+
 @Test func systemOutputReadsLiveWindowSize() throws {
     var master: Int32 = -1
     var slave: Int32 = -1

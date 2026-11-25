@@ -17,6 +17,9 @@ package import LibTUI
 /// The scroll position always fits the content and height: growing the window shows more above
 /// rather than leaving space below, and shrinking content never scrolls past the end.
 ///
+/// Comparing two states compares every line, so avoid `.onChange(of:)` with a whole state; observe
+/// what you need, such as ``firstVisibleLine`` or ``lines``' count.
+///
 /// For a log that keeps growing, ``append(_:)`` lines rather than setting ``content``, and cap it with
 /// ``maximumLines``. A viewport scrolled to the bottom follows new lines; one scrolled up stays on
 /// the lines it shows.

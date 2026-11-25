@@ -47,10 +47,17 @@ struct PagerView: View {
         .onKeyPress(Self.quit) { quit() }
         // Everything but the title, the border's top and bottom, and help.
         .onChange(of: windowSize.rows, initial: true) { viewport.height = max(1, windowSize.rows - 4) }
-        // Reads the file once the view is up, ending with an error if it can't.
+        // Reads the file once the view is up, ending with an error if it can't. Reading and splitting
+        // a large file takes a while, so it happens off the main actor, leaving keys responsive.
         .task {
+            let path = path
             do {
-                viewport.content = try String(contentsOfFile: path, encoding: .utf8)
+                var loaded = try await Task.detached {
+                    ViewportState(try String(contentsOfFile: path, encoding: .utf8))
+                }.value
+                loaded.height = viewport.height
+                loaded.keys = viewport.keys
+                viewport = loaded
             } catch {
                 exit(1, message: "Can't read \(path): \(error.localizedDescription)")
             }
