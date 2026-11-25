@@ -43,8 +43,8 @@ and `Snapshots` work as before, apart from the styling changes below.
 | 1.0 | 2.0 |
 |---|---|
 | `TextInput` in the model, `handle(key)`, `view()` | `TextField("Placeholder", text: $text, prompt: "› ")`, styled with `.textFieldStyle(_:)` |
-| `List` in the model, `handle(key)`, `view { ... }`, `index(at:)` | `List(items, selection: $selection, height:) { item, isSelected in ... }`, clicks included |
-| `Viewport` in the model | `@State var viewport = ViewportState()` and `Viewport($viewport)` |
+| `List` in the model, `handle(key)`, `view { ... }`, `index(at:)` | `List(items, selection: $selection) { item, isSelected in ... }`, clicks included, sized by layout |
+| `Viewport` in the model, with a height set by hand | `@State var position = ViewportPosition()` and `Viewport(lines, position: $position)`, sized by layout |
 | `ComponentID` | Not needed: views get their own identity from where they are |
 
 ## Styling

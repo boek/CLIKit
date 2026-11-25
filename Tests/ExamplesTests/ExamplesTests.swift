@@ -65,8 +65,9 @@ import Testing
     let terminal = TestTerminal(size: .init(rows: 10, columns: 30))
 
     try await terminal.run(Pager.self, arguments: [file.path]) { terminal in
-        let top = try await terminal.waitFor(text: "line 6")
-        #expect(top.contains("notes.txt  0%"))
+        // The percentage follows a frame after the lines arrive, once the viewport has measured them.
+        let top = try await terminal.waitFor(text: "notes.txt  0%")
+        #expect(top.contains("line 6"))
         #expect(!top.contains("line 7"), "Six lines fit between the title, border, and help")
         terminal.press(.end)
         let bottom = try await terminal.waitFor(text: "line 100")

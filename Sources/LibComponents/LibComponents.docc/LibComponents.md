@@ -16,9 +16,10 @@ struct SearchView: View {
         VStack(alignment: .leading) {
             TextField("Search", text: $query, prompt: "› ")
                 .frame(width: 30, alignment: .leading)
-            List(matches, selection: $selection, height: 8) { album, isSelected in
+            List(matches, selection: $selection) { album, isSelected in
                 Text(album.title).bold(isSelected)
             }
+            .frame(height: 8)
             .border(.rounded)
             Help().view([Keys.play, Keys.quit])
         }
@@ -30,24 +31,32 @@ struct SearchView: View {
 - ``TextField`` edits a `Binding<String>`. It's focusable, and only types while it has focus, so
   several fields on a screen take turns with Tab.
 - ``List`` moves a `Binding<Int>` selection with arrow, page, and vim-style keys, the mouse wheel,
-  and clicks. It shows `height` rows, keeping the selection near the middle.
-- ``Viewport`` scrolls a ``ViewportState``, which holds the text and scroll position.
+  and clicks. It shows as many rows as fit, keeping the selection near the middle.
+- ``Viewport`` shows lines you pass it and scrolls a `Binding<ViewportPosition>`.
 
 Lists and viewports use their keys whether or not they have focus, after the focused view has had a
 chance at them. A list below a filter field moves with the arrow keys the field leaves alone. Change
-or disable their bindings, ``ListKeys`` and ``ViewportState/Keys``, to leave keys to other views.
+or disable their bindings, ``ListKeys`` and ``ViewportKeys``, to leave keys to other views.
 
-Width comes from the layout: a text field scrolls to the width it's offered, a viewport clips its
-lines, and help drops entries that don't fit. Height decides which lines a viewport shows and how far
-page keys move, so ``ViewportState`` stores it. Set it when the window resizes:
+Size comes from the layout: a text field scrolls to the width it's offered, and help drops entries
+that don't fit. Lists and viewports take all the space they're offered, like SwiftUI's `List` and
+`ScrollView`, and show as many rows or lines as fit, so in a full-screen stack they fill what the
+views around them leave:
 
 ```swift
-@State private var viewport = ViewportState()
-@Environment(\.windowSize) private var windowSize
+@State private var lines: [String] = []
+@State private var position = ViewportPosition()
 
-Viewport($viewport)
-    .onChange(of: windowSize.rows, initial: true) { viewport.height = windowSize.rows - 4 }
+VStack(alignment: .leading) {
+    Text("\(Int(position.scrollFraction * 100))%")
+    Viewport(lines, position: $position)
+    Help().view([ViewportKeys().down, ViewportKeys().up])
+}
 ```
+
+Inline, where no height is offered, give them one with `frame(height:)`. A viewport tells its
+position how many lines it shows, so ``ViewportPosition/scrollFraction`` and page keys follow the
+window's size; the position hears about a change a frame after it's drawn.
 
 ### Key bindings and help
 
@@ -84,9 +93,19 @@ Help().view(keymap, where: isAvailable)
 
 ### Logs
 
-For a log that keeps growing, ``ViewportState/append(_:)`` adds lines without re-splitting the
-rest, and ``ViewportState/maximumLines`` drops the oldest. A viewport scrolled to the bottom follows
-new lines.
+For a log that keeps growing, append to the lines and start the position at
+``ViewportPosition/bottom``: a viewport at the bottom follows new lines, and one scrolled up stays
+on the lines it shows. To cap the log, remove its oldest lines and call
+``ViewportPosition/linesRemoved(_:)``:
+
+```swift
+log.append(line)
+let excess = log.count - 1000
+if excess > 0 {
+    log.removeFirst(excess)
+    position.linesRemoved(excess)
+}
+```
 
 ### Building your own
 
@@ -103,7 +122,8 @@ finding the item on a row when a list doesn't get mouse regions, as inline.
 
 ### State
 
-- ``ViewportState``
+- ``ViewportPosition``
+- ``ViewportKeys``
 - ``ListState``
 - ``ListKeys``
 - ``TextFieldStyle``

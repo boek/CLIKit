@@ -34,7 +34,7 @@ struct SearchView: View {
 ```
 
 Components in LibComponents work this way: `TextField` edits a `Binding<String>`, `List` moves a
-`Binding<Int>` selection, and `Viewport` scrolls a `Binding<ViewportState>`.
+`Binding<Int>` selection, and `Viewport` scrolls a `Binding<ViewportPosition>`.
 
 ## Observable objects hold shared models
 
@@ -79,11 +79,11 @@ Define your own with an `EnvironmentKey` and an `EnvironmentValues` property, as
 Building views has to be free of side effects: the runtime builds them for every frame, and more
 than once when layout asks how big a view wants to be. Start work in `task`, which runs once the view
 appears and is cancelled when it goes away, or in an event handler. Use `onChange(of:)` to react to a
-value changing, such as adjusting a scroll position when the window resizes:
+value changing, such as going back to the top when a search changes:
 
 ```swift
-Viewport($viewport)
-    .onChange(of: windowSize.rows, initial: true) { viewport.height = windowSize.rows - 4 }
+List(matches, selection: $selection)
+    .onChange(of: query) { selection = 0 }
 ```
 
 There's no setup step between parsing arguments and drawing: an app that has to read a file first

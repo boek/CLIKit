@@ -23,41 +23,37 @@ struct Pager: App {
 struct PagerView: View {
     let path: String
 
-    @State private var viewport = ViewportState()
-    @Environment(\.windowSize) private var windowSize
+    @State private var lines: [String] = []
+    @State private var position = ViewportPosition()
     @Environment(\.quit) private var quit
     @Environment(\.exit) private var exit
 
+    static let keys = ViewportKeys()
     static let quit = KeyBinding(.character("q"), .escape, .ctrl("c"), help: "q", "quit")
 
     private var name: String { URL(fileURLWithPath: path).lastPathComponent }
 
     var body: some View {
-        let percent = Int((viewport.scrollFraction * 100).rounded())
-        let keys = viewport.keys
+        let percent = Int((position.scrollFraction * 100).rounded())
+        let keys = Self.keys
         VStack(alignment: .leading) {
             (Text(name).bold() + Text("  \(percent)%").faint())
                 .padding(.leading, 1)
-            Viewport($viewport)
-                .frame(maxWidth: .max, alignment: .topLeading)
+            // Takes the lines the title and help leave.
+            Viewport(lines, position: $position, keys: keys)
                 .border(.rounded, color: .brightBlack)
             Self.help.view([keys.down, keys.up, keys.pageDown, keys.top, keys.bottom], pinned: [Self.quit])
                 .padding(.leading, 1)
         }
         .onKeyPress(Self.quit) { quit() }
-        // Everything but the title, the border's top and bottom, and help.
-        .onChange(of: windowSize.rows, initial: true) { viewport.height = max(1, windowSize.rows - 4) }
         // Reads the file once the view is up, ending with an error if it can't. Reading and splitting
         // a large file takes a while, so it happens off the main actor, leaving keys responsive.
         .task {
             let path = path
             do {
-                var loaded = try await Task.detached {
-                    ViewportState(try String(contentsOfFile: path, encoding: .utf8))
+                lines = try await Task.detached {
+                    TextBlock.lines(try String(contentsOfFile: path, encoding: .utf8))
                 }.value
-                loaded.height = viewport.height
-                loaded.keys = viewport.keys
-                viewport = loaded
             } catch {
                 exit(1, message: "Can't read \(path): \(error.localizedDescription)")
             }

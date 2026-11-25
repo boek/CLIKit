@@ -56,7 +56,7 @@ struct PickerView: View {
                         Text("  No matches").faint()
                     } else {
                         // The field has focus; the list moves with the arrow keys the field leaves.
-                        List(matches, selection: $selection, height: Self.height) { item, isSelected in
+                        List(matches, selection: $selection) { item, isSelected in
                             if isSelected {
                                 Text("› " + item).foregroundColor(.ansi256(204))
                             } else {
