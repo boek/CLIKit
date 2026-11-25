@@ -1,6 +1,6 @@
 internal import LibStyle
 public import LibTerminal
-package import LibTUI
+public import LibTUI
 
 /// The content and scroll position of a ``Viewport``: a window onto text that's taller than the
 /// space for it, scrolled with arrow, page, and vim-style keys.

@@ -67,7 +67,7 @@ private func plain(_ text: String) -> String {
 
     #expect(help.view(bindings, pinned: [quit]).render() == "x one   x two   x three   q quit")
     #expect(help.view(bindings, pinned: [quit]).render(width: 24) == "x one   x two   q quit")
-    #expect(help.view(bindings, pinned: [quit]).render(width: 3) == "q q", "Pinned bindings stay, clipped, even when too wide")
+    #expect(help.view(bindings, pinned: [quit]).render(width: 3) == "q …", "Pinned bindings stay, ending with an ellipsis, even when too wide")
 }
 
 @Test func helpStylesKeysAndDescriptions() {
@@ -420,7 +420,7 @@ private enum Action: Hashable { case play, pause, search, quit }
 
 private let keymap = Keymap<Action>(
     [
-        (KeyBinding([], help: Help.Entry(key: "↑↓", description: "select")), nil),
+        (KeyBinding(help: "↑↓", "select"), nil),
         (KeyBinding(.character(" "), help: "space", "play"), .play),
         (KeyBinding(.character(" "), help: "space", "pause"), .pause),
         (KeyBinding(.character("/"), help: "/", "search"), .search),

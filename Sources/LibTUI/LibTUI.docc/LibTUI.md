@@ -71,7 +71,7 @@ the rest empty. To fill the window, use a flexible frame or a ``Spacer``.
 
 A `String` is a view of its lines exactly as written: it doesn't wrap, and it's clipped if offered
 less space. Strings let existing code join a layout, including text that already contains escape
-sequences, such as LibComponents views, LibStyle output, or images drawn with characters.
+sequences, such as text styled with LibStyle or images drawn with characters.
 
 ### Mouse regions
 
@@ -85,7 +85,8 @@ the views beneath them, so a click on a popup never reaches the view underneath.
 Modifiers such as ``View/bold(_:)``, ``View/foregroundColor(_:)``, and ``View/background(_:)``
 style everything inside a view; ``Text`` has its own versions that style just that text, and
 ``Text/+(_:_:)`` joins differently styled text. Styles nest: inner styles take precedence, and the
-outer style resumes after them. For anything else LibStyle can do, use ``View/style(_:)``.
+outer style resumes after them. To apply a LibStyle `Style` value, use ``View/style(_:)`` or
+``Text/style(_:)``.
 
 ## Topics
 
@@ -107,6 +108,7 @@ outer style resumes after them. For anything else LibStyle can do, use ``View/st
 - ``EnvironmentKey``
 - ``FocusState``
 - ``KeyPress``
+- ``KeyBinding``
 - ``MouseScope``
 
 ### Arranging views

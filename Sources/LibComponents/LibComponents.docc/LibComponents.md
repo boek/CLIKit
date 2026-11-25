@@ -51,7 +51,7 @@ Viewport($viewport)
 
 ### Key bindings and help
 
-A ``KeyBinding`` pairs keys with help text. `onKeyPress` takes bindings, and ``Help`` turns a list of
+A `KeyBinding`, from LibTUI, pairs keys with help text. `onKeyPress` takes bindings, and ``Help`` turns a list of
 them into a hint bar that fits the window, so the keys a screen handles and the keys it advertises
 come from the same place:
 
@@ -69,7 +69,7 @@ Help().view([Keys.play, ListKeys().up, ListKeys().down], pinned: [Keys.quit])
 // ↵ play   ↑/k up   ↓/j down   q quit
 ```
 
-Disable a binding with ``KeyBinding/enabled(_:)`` when its action isn't available; it stops matching
+Disable a binding with `enabled(_:)` when its action isn't available; it stops matching
 and disappears from help.
 
 A ``Keymap`` keeps a screen's bindings and the actions they perform in one table, so key handling and
@@ -110,6 +110,5 @@ finding the item on a row when a list doesn't get mouse regions, as inline.
 
 ### Keys and help
 
-- ``KeyBinding``
 - ``Keymap``
 - ``Help``

@@ -9,7 +9,7 @@ When the terminal is interactive, the runtime reads input in raw mode, so every 
 
 ```swift
 .onKeyPress(.up) { selection -= 1 }
-.onKeyPress(Keys.quit) { quit() }          // a KeyBinding from LibComponents
+.onKeyPress(Keys.quit) { quit() }          // a KeyBinding
 .onKeyPress { key in                         // every key; return .ignored for the rest
     guard let character = key.character else { return .ignored }
     typed.unicodeScalars.append(character)
@@ -21,8 +21,8 @@ A key goes first to the focused view and the views around it, innermost first, t
 handler, innermost first, until one returns `.handled`. Ctrl-C that no handler uses interrupts the
 app, so it can't trap the user.
 
-Describe keys once with `KeyBinding` from LibComponents, which also provides the help text for a key
-hint bar, and `Keymap` to drive both handling and help from one table.
+Describe keys once with `KeyBinding`, which also provides the help text for LibComponents' `Help`
+bar, and `Keymap` to drive both handling and help from one table.
 
 ## Focus
 

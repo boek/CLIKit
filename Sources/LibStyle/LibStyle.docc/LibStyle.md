@@ -1,29 +1,24 @@
 # ``LibStyle``
 
-Style and lay out text for terminal views.
+Color text, and measure text that contains escape sequences.
 
 ## Overview
 
-A ``Style`` describes how to draw a block of text: colors and attributes, padding, size and
-alignment, a border, and a margin. Styles are values; each modifier returns a changed copy, and a
-style can be called like a function to render text.
+LibStyle is what LibTUI draws with. A ``Style`` holds colors and attributes, and can be called
+like a function to style text:
 
 ```swift
 let title = Style().bold().foregroundColor(.ansi256(204))
-let card = Style().border(.rounded, color: .brightBlack).padding(horizontal: 1).width(30)
-
-card(Layout.vertical(title("In Rainbows"), "Radiohead · 2007"))
+title("In Rainbows")
 ```
 
-```
-╭──────────────────────────────╮
-│ In Rainbows                  │
-│ Radiohead · 2007             │
-╰──────────────────────────────╯
-```
+Styles only color text. Size, padding, borders, and alignment belong to views, through LibTUI's
+`padding`, `frame`, and `border` modifiers, so there's one way to lay things out. A `Style` value is
+useful where a component takes one, such as LibComponents' `Help` and `TextFieldStyle`, and with
+LibTUI's `style(_:)` modifiers on views and `Text`.
 
-``Layout`` joins rendered blocks side by side or above one another, and places a block in a box.
 ``TextBlock`` measures and reshapes text, accounting for escape sequences and wide characters.
+``Border`` and ``EdgeInsets`` describe borders and padding for LibTUI's modifiers.
 
 ### Self-contained lines
 
@@ -46,23 +41,19 @@ Write colors at full fidelity: the 16 standard colors, the 256-color palette, or
 LibCLI's renderer converts them to what the terminal can show, using its `ColorProfile`, so views
 don't need to know whether the terminal supports 24-bit color, 256 colors, or none.
 
-### Width
-
-``Style/width(_:)`` and ``Style/height(_:)`` include padding but not the border or margin. Text
-narrower than the width is aligned with ``Style/align(_:)``; wider text wraps, or is truncated with
-``Style/overflow(_:)``. ``Style/maxWidth(_:)`` and ``Style/maxHeight(_:)`` clip the finished block,
-border and all.
-
 ## Topics
 
 ### Styling
 
 - ``Style``
+
+### Shapes
+
 - ``Border``
+- ``EdgeInsets``
 - ``HorizontalAlignment``
 - ``VerticalAlignment``
 
-### Layout
+### Measuring
 
-- ``Layout``
 - ``TextBlock``

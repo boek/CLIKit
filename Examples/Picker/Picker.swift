@@ -36,7 +36,7 @@ struct PickerView: View {
 
     enum Keys {
         static let choose = KeyBinding(.enter, help: "↵", "choose")
-        static let move = KeyBinding([], help: Help.Entry(key: "↑↓", description: "move"))
+        static let move = KeyBinding(help: "↑↓", "move")
         static let cancel = KeyBinding(.escape, .ctrl("c"), help: "esc", "cancel")
     }
 

@@ -9,10 +9,6 @@ private func plain(_ text: String) -> String {
     text.replacing(/\u{1B}\[[0-9;]*m/, with: "")
 }
 
-private func plainLines(_ text: String) -> [String] {
-    plain(text).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-}
-
 // MARK: Text
 
 @Test func measuresBlocks() {
@@ -73,73 +69,15 @@ private func plainLines(_ text: String) -> [String] {
     #expect(partial == "\(esc)[1;34mx\(esc)[22m\(esc)[1my\(esc)[39m\(esc)[34mz\(esc)[0m")
 }
 
-@Test func widthAlignsAndOverflows() {
-    #expect(Style().width(6).render("ab") == "ab    ")
-    #expect(Style().width(6).align(.trailing).render("ab") == "    ab")
-    #expect(Style().width(6).align(.center).render("ab\nabcd") == "  ab  \n abcd ")
-    #expect(Style().width(5).render("one two three") == "one  \ntwo  \nthree")
-    #expect(Style().width(5).overflow(.truncate()).render("one two three") == "one …")
-    #expect(Style().width(5).overflow(.truncate(ellipsis: "")).render("one two three") == "one t")
+@Test func stylesOnlyColorAndNeverPad() {
+    #expect(Style().bold()("ab\nc") == "\(esc)[1mab\(esc)[0m\n\(esc)[1mc\(esc)[0m", "Lines keep their own widths")
+    #expect(Style()("a\tb\n") == "a\tb\n", "A plain style leaves text as it is")
 }
 
-@Test func heightAlignsVertically() {
-    #expect(Style().height(3).render("a") == "a\n \n ")
-    #expect(Style().height(3).align(vertical: .bottom).render("a") == " \n \na")
-    #expect(Style().height(3).align(vertical: .center).render("a") == " \na\n ")
-    #expect(Style().height(2).render("a\nb\nc") == "a\nb")
-}
-
-@Test func paddingUsesTheBackground() {
-    #expect(Style().padding(horizontal: 2, vertical: 1).render("ab") == "      \n  ab  \n      ")
-    #expect(Style().padding(leading: 1).width(4).render("ab") == " ab ", "Width includes padding")
-
-    let filled = Style().background(.blue).padding(horizontal: 1).render("x")
-    #expect(filled == "\(esc)[44m \(esc)[0m\(esc)[44mx\(esc)[0m\(esc)[44m \(esc)[0m")
-}
-
-@Test func drawsBordersAroundPadding() {
-    let box = Style().border(.rounded).padding(horizontal: 1).render("hi\nthere")
-    #expect(plainLines(box) == ["╭───────╮", "│ hi    │", "│ there │", "╰───────╯"])
-
-    let lines = Style().border(.normal, sides: .horizontal).render("ab")
-    #expect(lines == "──\nab\n──")
-
-    let colored = Style().border(.ascii, color: .green).render("x")
-    #expect(colored.hasPrefix("\(esc)[32m+-+\(esc)[0m"))
-}
-
-@Test func marginsAreUnstyled() {
-    let block = Style().background(.red).margin(horizontal: 2, vertical: 1).render("x")
-    #expect(block == "     \n  \(esc)[41mx\(esc)[0m  \n     ")
-}
-
-@Test func maxWidthAndHeightClipTheFinishedBlock() {
-    let box = Style().border(.normal).maxWidth(3).maxHeight(2).render("hello")
-    #expect(plainLines(box) == ["┌──", "│he"])
-}
-
-// MARK: Layout
-
-@Test func joinsBlocksHorizontally() {
-    #expect(Layout.horizontal("a\nb\nc", "xy") == "axy\nb  \nc  ")
-    #expect(Layout.horizontal(alignment: .bottom, "a\nb\nc", "xy") == "a  \nb  \ncxy")
-    #expect(Layout.horizontal(alignment: .center, spacing: 1, "a\nb\nc", "x") == "a  \nb x\nc  ")
-    #expect(Layout.horizontal([String]()) == "")
-
-    let styled = Layout.horizontal(Style().bold().render("ab\nc"), "!")
-    #expect(plainLines(styled) == ["ab!", "c  "])
-}
-
-@Test func stacksBlocksVertically() {
-    #expect(Layout.vertical("ab", "c") == "ab\nc")
-    #expect(Layout.vertical(spacing: 1, "ab", "c") == "ab\n\nc")
-    #expect(Layout.vertical(alignment: .trailing, "abc", "d") == "abc\n  d")
-    #expect(Layout.vertical(alignment: .center, "abcd", "ab") == "abcd\n ab ")
-}
-
-@Test func placesBlocksInABox() {
-    #expect(Layout.place("ab", width: 4, height: 3, alignment: .center, vertical: .center) == "    \n ab \n    ")
-    #expect(Layout.place("abcdef\n1\n2\n3", width: 3, height: 2) == "abc\n1  ")
+@Test func addingStylesLayersAttributesAndColors() {
+    let base = Style().bold().foregroundColor(.red).background(.blue)
+    #expect(base.adding(Style().italic().foregroundColor(.green)) == Style().bold().italic().foregroundColor(.green).background(.blue))
+    #expect(base.adding(Style()) == base)
 }
 
 // MARK: Slicing

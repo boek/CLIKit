@@ -102,13 +102,14 @@ private func plain(_ text: String) -> String {
     #expect(Text("hi").border(.normal, sides: .horizontal).render() == "──\nhi\n──")
 }
 
-@Test func bordersMatchStyleBorders() {
-    let content = "hi\nthere"
-    for (border, sides, color) in [(Border.rounded, Border.Sides.all, Color?.none), (.thick, [.top, .leading], .red), (.ascii, .vertical, .ansi256(204))] {
-        let view = Text(content).frame(width: 5, alignment: .leading).border(border, sides: sides, color: color).render()
-        let styled = Style().width(5).border(border, sides: sides, color: color).render(content)
-        #expect(view == styled, "\(sides)")
-    }
+@Test func bordersDrawOnlyTheirSides() {
+    let text = Text("hi\nthere").frame(width: 5, alignment: .leading)
+    #expect(text.border().render() == "╭─────╮\n│hi   │\n│there│\n╰─────╯")
+    #expect(text.border(.thick, sides: [.top, .leading]).render() == "┏━━━━━\n┃hi   \n┃there")
+    #expect(text.border(.ascii, sides: .vertical).render() == "|hi   |\n|there|")
+    let red = "\u{1B}[31m", reset = "\u{1B}[0m"
+    #expect(text.border(.ascii, sides: .vertical, color: .red).render()
+        == "\(red)|\(reset)hi   \(red)|\(reset)\n\(red)|\(reset)there\(red)|\(reset)")
 }
 
 @Test func bordersOfWideCharactersFitTheirFrame() {

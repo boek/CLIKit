@@ -101,10 +101,11 @@ package struct TextInput: Hashable, Sendable {
 
     /// The prompt and text, on one line, for a view offered `width`. When the text is wider, it
     /// scrolls to keep the cursor in sight.
-    func line(width: Int?) -> String {
+    @MainActor
+    func line(width: Int?) -> Text {
         let width = width.map { max(0, $0 - ANSI.displayWidth(prompt)) }
-        let field = characters.isEmpty && !placeholder.isEmpty ? placeholderView(width: width) : textView(width: width)
-        return (prompt.isEmpty ? "" : promptStyle(prompt)) + field
+        let field = characters.isEmpty && !placeholder.isEmpty ? placeholderText(width: width) : text(width: width)
+        return (prompt.isEmpty ? field : Text(prompt).style(promptStyle) + field).lineLimit(1)
     }
 
     // MARK: Editing
@@ -134,18 +135,21 @@ package struct TextInput: Hashable, Sendable {
 
     // MARK: Drawing
 
-    private func placeholderView(width: Int?) -> String {
+    @MainActor
+    private func placeholderText(width: Int?) -> Text {
         func fitted(_ text: String, reserving reserved: Int = 0) -> String {
             guard let width else { return text }
             return TextBlock.truncate(text, toWidth: max(0, width - reserved), ellipsis: "")
         }
-        guard isFocused, let first = placeholder.first else { return placeholderStyle(fitted(placeholder)) }
-        return cursorStyle(String(first)) + placeholderStyle(fitted(String(placeholder.dropFirst()), reserving: 1))
+        guard isFocused, let first = placeholder.first else { return Text(fitted(placeholder)).style(placeholderStyle) }
+        return Text(String(first)).style(cursorStyle)
+            + Text(fitted(String(placeholder.dropFirst()), reserving: 1)).style(placeholderStyle)
     }
 
     /// The text, scrolled so the cursor is visible, with the cursor drawn over its character (or a
     /// space past the end).
-    private func textView(width: Int?) -> String {
+    @MainActor
+    private func text(width: Int?) -> Text {
         var cells = characters.map { (character: $0, width: ANSI.displayWidth(String($0))) }
         let showsCursor = isFocused
         if showsCursor && cursor == characters.count { cells.append((" ", 1)) }
@@ -169,11 +173,10 @@ package struct TextInput: Hashable, Sendable {
             }
         }
 
-        func run(_ range: Range<Int>) -> String {
-            let text = String(cells[range].map(\.character))
-            return text.isEmpty ? "" : textStyle(text)
+        func run(_ range: Range<Int>) -> Text {
+            Text(String(cells[range].map(\.character))).style(textStyle)
         }
         guard showsCursor, (start..<end).contains(cursor) else { return run(start..<end) }
-        return run(start..<cursor) + cursorStyle(String(cells[cursor].character)) + run((cursor + 1)..<end)
+        return run(start..<cursor) + Text(String(cells[cursor].character)).style(cursorStyle) + run((cursor + 1)..<end)
     }
 }

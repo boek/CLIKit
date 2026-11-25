@@ -1,4 +1,5 @@
 public import LibTerminal
+public import LibTUI
 
 /// The selection and scrolling behind a ``List``: which item is selected, which rows show, and how
 /// keys move the selection. Use it to build a list of your own, or to find the item on a row when

@@ -36,15 +36,3 @@ public struct Viewport: View {
             }
     }
 }
-
-extension View {
-    /// Runs `action` when a key of `binding` is pressed, handling it. A disabled binding matches
-    /// nothing.
-    public func onKeyPress(_ binding: KeyBinding, action: @escaping () -> Void) -> some View {
-        onKeyPress { key in
-            guard binding.matches(key) else { return .ignored }
-            action()
-            return .handled
-        }
-    }
-}

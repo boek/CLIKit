@@ -6,8 +6,8 @@ Move a 1.0 program, built on The Elm Architecture, to 2.0's SwiftUI-style apps.
 
 CLIKit 2.0 replaces `Program`, `MainProgram`, `Command`, `Subscription`, and `ProgramOptions`. A
 program's model becomes state in its views, its messages become event handlers, and its commands
-become tasks and environment actions. Views, styles, layout, `KeyBinding`, `Help`, `TestTerminal`,
-`Screen`, and `Snapshots` work as before.
+become tasks and environment actions. Views, layout, `KeyBinding`, `Help`, `TestTerminal`, `Screen`,
+and `Snapshots` work as before, apart from the styling changes below.
 
 ## The entry point
 
@@ -46,6 +46,21 @@ become tasks and environment actions. Views, styles, layout, `KeyBinding`, `Help
 | `List` in the model, `handle(key)`, `view { ... }`, `index(at:)` | `List(items, selection: $selection, height:) { item, isSelected in ... }`, clicks included |
 | `Viewport` in the model | `@State var viewport = ViewportState()` and `Viewport($viewport)` |
 | `ComponentID` | Not needed: views get their own identity from where they are |
+
+## Styling
+
+`Style` only colors text now. Lay out with views instead of styles and `Layout`:
+
+| 1.0 | 2.0 |
+|---|---|
+| `Style().padding(…)`, `.margin(…)` | `.padding(…)` on the view |
+| `Style().border(.rounded)` | `.border(.rounded)` on the view |
+| `Style().width(…)`, `.height(…)`, `.align(…)` | `.frame(width:height:alignment:)` |
+| `Style().overflow(.truncate())` | `Text(…).lineLimit(1)` |
+| `Layout.horizontal`, `Layout.vertical`, `Layout.place` | `HStack`, `VStack`, `.frame(…)` |
+| `Help.Entry(key:description:)` | `KeyBinding.HelpEntry`, or `KeyBinding(help: "↑↓", "move")` for help only |
+
+`KeyBinding` moved from LibComponents to LibTUI; `import CLIKit` covers both.
 
 ## Tests
 

@@ -41,6 +41,8 @@ public struct Text: View, Hashable, Sendable {
     public func underline(_ on: Bool = true) -> Text { styled { $0.underline(on) } }
     public func strikethrough(_ on: Bool = true) -> Text { styled { $0.strikethrough(on) } }
     public func reverse(_ on: Bool = true) -> Text { styled { $0.reverse(on) } }
+    /// Adds a style's colors and attributes to every part of the text, like the modifiers above.
+    public func style(_ style: Style) -> Text { styled { $0.adding(style) } }
 
     /// The most lines to show; the last one ends with an ellipsis when there's more.
     public func lineLimit(_ lines: Int?) -> Text {
@@ -62,13 +64,9 @@ public struct Text: View, Hashable, Sendable {
         return text
     }
 
-    /// The text with each run's style applied, line by line so runs don't pad each other.
+    /// The text with each run's style applied, line by line.
     var styledString: String {
-        runs.map { run in
-            run.string.split(separator: "\n", omittingEmptySubsequences: false)
-                .map { run.style.render(String($0)) }
-                .joined(separator: "\n")
-        }.joined()
+        runs.map { $0.style.render($0.string) }.joined()
     }
 }
 
