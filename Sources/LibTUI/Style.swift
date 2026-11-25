@@ -6,8 +6,10 @@ public import LibTerminal
 ///     let title = Style().bold().foregroundColor(.ansi256(204))
 ///     title("Now Playing")
 ///
-/// A style only colors text. Size, padding, borders, and alignment belong to views: use LibTUI's
-/// `padding(_:)`, `frame(width:height:alignment:)`, and `border(_:sides:color:)`.
+/// A style only colors text. Size, padding, borders, and alignment belong to views: use
+/// ``View/padding(_:_:)``, ``View/frame(width:height:alignment:)``, and
+/// ``View/border(_:sides:color:)``. Apply a style to a view with ``View/style(_:)``, or to text
+/// with ``Text/style(_:)``.
 ///
 /// Every styled line is self-contained, starting its own styles and resetting at the end, so lines
 /// can be drawn, joined, and redrawn independently. Styled text nested inside another style keeps
@@ -43,7 +45,7 @@ public struct Style: Hashable, Sendable {
     public func strikethrough(_ on: Bool = true) -> Style { attribute(.strikethrough, on) }
 
     /// This style with `other` on top: its attributes are added, and its colors replace these.
-    package func adding(_ other: Style) -> Style {
+    func adding(_ other: Style) -> Style {
         with {
             $0.attributes.formUnion(other.attributes)
             $0.textColor = other.textColor ?? textColor
@@ -65,12 +67,12 @@ public struct Style: Hashable, Sendable {
     }
 
     /// Applies the style to one line, without looking for line breaks.
-    package func renderLine(_ line: String) -> String {
+    func renderLine(_ line: String) -> String {
         styled(line)
     }
 
     /// The SGR sequence that sets `color` as the foreground, or nil for no color.
-    package static func foregroundSequence(_ color: Color?) -> String? {
+    static func foregroundSequence(_ color: Color?) -> String? {
         color.flatMap { SGR.sequence([.color(.foreground, $0)]) }
     }
 

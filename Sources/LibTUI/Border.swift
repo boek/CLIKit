@@ -1,4 +1,4 @@
-/// The characters that draw a box around a view, as LibTUI's `border(_:sides:color:)` draws them.
+/// The characters that draw a box around a view, as ``View/border(_:sides:color:)`` draws them.
 public struct Border: Hashable, Sendable {
     public var top, bottom, leading, trailing: String
     public var topLeading, topTrailing, bottomLeading, bottomTrailing: String
@@ -43,22 +43,4 @@ public struct Border: Hashable, Sendable {
     /// Takes up the same space as a border without drawing one.
     public static let hidden = Border(top: " ", bottom: " ", leading: " ", trailing: " ",
                                       topLeading: " ", topTrailing: " ", bottomLeading: " ", bottomTrailing: " ")
-}
-
-/// Space around the four sides of a view, in columns (leading, trailing) or lines (top, bottom).
-public struct EdgeInsets: Hashable, Sendable {
-    public var top, leading, bottom, trailing: Int
-
-    public init(top: Int = 0, leading: Int = 0, bottom: Int = 0, trailing: Int = 0) {
-        self.top = top
-        self.leading = leading
-        self.bottom = bottom
-        self.trailing = trailing
-    }
-
-    public init(_ all: Int) { self.init(top: all, leading: all, bottom: all, trailing: all) }
-
-    public init(horizontal: Int = 0, vertical: Int = 0) {
-        self.init(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal)
-    }
 }

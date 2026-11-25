@@ -1,4 +1,3 @@
-public import LibStyle
 internal import LibTerminal
 
 /// Arranges views top to bottom.

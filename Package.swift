@@ -20,15 +20,13 @@ let package = Package(
     targets: [
         // The umbrella module programs import. It re-exports every library below.
         .target(name: "CLIKit", dependencies: [
-            "LibCLI", "LibCLITesting", "LibComponents", "LibStyle", "LibTerminal", "LibTUI",
+            "LibCLI", "LibCLITesting", "LibComponents", "LibTerminal", "LibTUI",
         ]),
 
         // The terminal: raw input, decoding, colors, images.
         .target(name: "LibTerminal"),
-        // Styling text: colors, attributes, padding, borders, joining blocks.
-        .target(name: "LibStyle", dependencies: ["LibTerminal"]),
-        // SwiftUI-style views and layout.
-        .target(name: "LibTUI", dependencies: ["LibStyle", "LibTerminal"]),
+        // SwiftUI-style views, state, layout, and styling text.
+        .target(name: "LibTUI", dependencies: ["LibTerminal"]),
         // The runtime: programs, commands, subscriptions, rendering, command-line parsing.
         // Re-exports LibTerminal, LibTUI, and ArgumentParser.
         .target(name: "LibCLI", dependencies: [
@@ -37,7 +35,7 @@ let package = Package(
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         // Reusable components that draw as views: text input, lists, viewports, key bindings, help.
-        .target(name: "LibComponents", dependencies: ["LibTUI", "LibStyle", "LibTerminal"]),
+        .target(name: "LibComponents", dependencies: ["LibTUI", "LibTerminal"]),
         // Driving programs in tests.
         .target(name: "LibCLITesting", dependencies: ["LibCLI", "LibTerminal"]),
 
@@ -47,10 +45,9 @@ let package = Package(
         .executableTarget(name: "Pager", dependencies: ["CLIKit"], path: "Examples/Pager"),
 
         .testTarget(name: "LibTerminalTests", dependencies: ["LibTerminal"]),
-        .testTarget(name: "LibStyleTests", dependencies: ["LibStyle", "LibTerminal"]),
-        .testTarget(name: "LibTUITests", dependencies: ["LibTUI", "LibStyle", "LibTerminal"], swiftSettings: mainActorByDefault),
+        .testTarget(name: "LibTUITests", dependencies: ["LibTUI", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(name: "LibCLITests", dependencies: ["LibCLI", "LibCLITesting", "LibTerminal"], swiftSettings: mainActorByDefault),
-        .testTarget(name: "LibComponentsTests", dependencies: ["LibComponents", "LibTUI", "LibStyle", "LibTerminal"], swiftSettings: mainActorByDefault),
+        .testTarget(name: "LibComponentsTests", dependencies: ["LibComponents", "LibTUI", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(name: "LibCLITestingTests", dependencies: ["LibCLITesting", "LibCLI", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(
             name: "ExamplesTests",

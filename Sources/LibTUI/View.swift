@@ -85,6 +85,16 @@ public struct CellSize: Hashable, Sendable {
     public static let zero = CellSize(width: 0, height: 0)
 }
 
+/// How content lines up across a width.
+public enum HorizontalAlignment: Hashable, Sendable {
+    case leading, center, trailing
+}
+
+/// How content lines up across a height.
+public enum VerticalAlignment: Hashable, Sendable {
+    case top, center, bottom
+}
+
 /// Where to place content in a larger area.
 public struct Alignment: Hashable, Sendable {
     public var horizontal: HorizontalAlignment
@@ -121,5 +131,23 @@ public enum Edge: Hashable, Sendable {
         public static let horizontal: Set = [.leading, .trailing]
         public static let vertical: Set = [.top, .bottom]
         public static let all: Set = [.horizontal, .vertical]
+    }
+}
+
+/// Space around the four sides of a view, in columns (leading, trailing) or lines (top, bottom).
+public struct EdgeInsets: Hashable, Sendable {
+    public var top, leading, bottom, trailing: Int
+
+    public init(top: Int = 0, leading: Int = 0, bottom: Int = 0, trailing: Int = 0) {
+        self.top = top
+        self.leading = leading
+        self.bottom = bottom
+        self.trailing = trailing
+    }
+
+    public init(_ all: Int) { self.init(top: all, leading: all, bottom: all, trailing: all) }
+
+    public init(horizontal: Int = 0, vertical: Int = 0) {
+        self.init(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal)
     }
 }

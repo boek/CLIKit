@@ -71,7 +71,7 @@ the rest empty. To fill the window, use a flexible frame or a ``Spacer``.
 
 A `String` is a view of its lines exactly as written: it doesn't wrap, and it's clipped if offered
 less space. Strings let existing code join a layout, including text that already contains escape
-sequences, such as text styled with LibStyle or images drawn with characters.
+sequences, such as text styled with a ``Style`` or images drawn with characters.
 
 ### Mouse regions
 
@@ -85,8 +85,27 @@ the views beneath them, so a click on a popup never reaches the view underneath.
 Modifiers such as ``View/bold(_:)``, ``View/foregroundColor(_:)``, and ``View/background(_:)``
 style everything inside a view; ``Text`` has its own versions that style just that text, and
 ``Text/+(_:_:)`` joins differently styled text. Styles nest: inner styles take precedence, and the
-outer style resumes after them. To apply a LibStyle `Style` value, use ``View/style(_:)`` or
-``Text/style(_:)``.
+outer style resumes after them.
+
+A ``Style`` is a value holding colors and attributes, for components that take one and for
+``View/style(_:)`` and ``Text/style(_:)``. Called like a function, it styles a string, for text drawn
+as written:
+
+```swift
+let title = Style().bold().foregroundColor(.ansi256(204))
+title("In Rainbows")
+```
+
+Every styled line starts its own styling and resets at its end, so lines can be drawn, joined,
+clipped, and redrawn independently, and wrapped text resumes the styles active where it broke.
+Styled text can contain other styled text: when the inner text turns an attribute off, the outer
+style restores it.
+
+Write colors at full fidelity: the 16 standard colors, the 256-color palette, or RGB and hex values.
+LibCLI's renderer converts them to what the terminal can show, so views don't need to know whether
+the terminal supports 24-bit color, 256 colors, or none.
+
+``TextBlock`` measures and reshapes text, accounting for escape sequences and wide characters.
 
 ## Topics
 
@@ -126,7 +145,16 @@ outer style resumes after them. To apply a LibStyle `Style` value, use ``View/st
 
 - ``CellSize``
 - ``Alignment``
+- ``HorizontalAlignment``
+- ``VerticalAlignment``
 - ``Edge``
+- ``EdgeInsets``
+
+### Styling
+
+- ``Style``
+- ``Border``
+- ``TextBlock``
 
 ### Builder results
 

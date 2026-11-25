@@ -1,4 +1,3 @@
-import LibStyle
 public import LibTerminal
 
 /// A size offered to a view. A nil dimension asks for the view's ideal size along it.

@@ -60,7 +60,8 @@ and `Snapshots` work as before, apart from the styling changes below.
 | `Layout.horizontal`, `Layout.vertical`, `Layout.place` | `HStack`, `VStack`, `.frame(…)` |
 | `Help.Entry(key:description:)` | `KeyBinding.HelpEntry`, or `KeyBinding(help: "↑↓", "move")` for help only |
 
-`KeyBinding` moved from LibComponents to LibTUI; `import CLIKit` covers both.
+LibStyle is now part of LibTUI, and `KeyBinding` moved there from LibComponents; `import CLIKit`
+covers all of them. Replace `import LibStyle` with `import LibTUI`.
 
 ## Tests
 

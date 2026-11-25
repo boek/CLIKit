@@ -1,4 +1,3 @@
-public import LibStyle
 public import LibTerminal
 
 extension View {
@@ -53,7 +52,7 @@ extension View {
     /// Swaps foreground and background colors, as for a highlighted row.
     public func reverse(_ on: Bool = true) -> some View { styled(Style().reverse(on)) }
 
-    /// Applies a LibStyle text style (colors and attributes) to everything in the view.
+    /// Applies a style's colors and attributes to everything in the view.
     public func style(_ style: Style) -> some View { styled(style) }
 
     private func styled(_ style: Style) -> StyledView<Self> {

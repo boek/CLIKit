@@ -26,8 +26,7 @@ import `CLIKit`.
 |---|---|
 | **LibTerminal** | Raw input, decoding keys, pastes, mouse events, and terminal replies; colors and color profiles; kitty graphics and half-block images. |
 | **LibCLI** | Apps and the runtime: `App` for `@main`, with command-line arguments from [ArgumentParser](https://github.com/apple/swift-argument-parser); `Window` and scene modifiers; rendering; and environment actions such as `quit`, `exit`, and `terminal`. Re-exports ArgumentParser. |
-| **LibTUI** | SwiftUI-style views and data flow: `View`, `@ViewBuilder`, `@State`, `@Binding`, `@Environment`, `@FocusState`, `Text`, stacks, `ForEach`, `GeometryReader`; layout modifiers like `.padding` and `.frame`; and event and lifecycle modifiers like `.onKeyPress` (with `KeyBinding`), `.onTapGesture`, `.focusable`, and `.task`. |
-| **LibStyle** | `Style` for text colors and attributes, `Border` and `EdgeInsets` for the layout modifiers, and `TextBlock` for measuring and wrapping. |
+| **LibTUI** | SwiftUI-style views and data flow: `View`, `@ViewBuilder`, `@State`, `@Binding`, `@Environment`, `@FocusState`, `Text`, stacks, `ForEach`, `GeometryReader`; layout modifiers like `.padding` and `.frame`; `Style` for text colors and attributes; and event and lifecycle modifiers like `.onKeyPress` (with `KeyBinding`), `.onTapGesture`, `.focusable`, and `.task`. |
 | **LibComponents** | `TextField`, `List`, `Viewport`, `Keymap`, and `Help`. |
 | **LibCLITesting** | `TestTerminal` for driving apps in tests, `Screen` for checking what's on it, and `Snapshots`. |
 

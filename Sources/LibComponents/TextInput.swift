@@ -1,4 +1,3 @@
-public import LibStyle
 package import LibTerminal
 package import LibTUI
 

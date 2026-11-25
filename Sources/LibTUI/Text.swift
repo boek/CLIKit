@@ -1,4 +1,3 @@
-public import LibStyle
 public import LibTerminal
 
 /// Text that wraps to the width it's offered.

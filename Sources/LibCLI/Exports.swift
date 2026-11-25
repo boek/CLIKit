@@ -1,7 +1,7 @@
 // Apps only need `import LibCLI`: keys, mouse events, terminal queries, colors, and the terminal
 // itself come from LibTerminal and are part of LibCLI's API.
 @_exported public import LibTerminal
-// Views, state, styles, and layout come from LibTUI (which includes LibStyle), so an app needs only LibCLI.
+// Views, state, styles, and layout come from LibTUI, so an app needs only LibCLI.
 @_exported public import LibTUI
 // Command-line arguments come from ArgumentParser: an App declares them with @Argument, @Option,
 // and @Flag.

@@ -1,13 +1,5 @@
 public import LibTerminal
 
-public enum HorizontalAlignment: Hashable, Sendable {
-    case leading, center, trailing
-}
-
-public enum VerticalAlignment: Hashable, Sendable {
-    case top, center, bottom
-}
-
 /// Measuring and reshaping text that may contain escape sequences. A *block* is text of one or more
 /// lines separated by `"\n"`; widths are in terminal columns.
 public enum TextBlock {
@@ -97,7 +89,7 @@ public enum TextBlock {
 
     /// Makes each line self-contained: styles still active at the end of a line are reset there
     /// and turned back on at the start of the next.
-    package static func balanceStyles(_ lines: [String]) -> [String] {
+    static func balanceStyles(_ lines: [String]) -> [String] {
         var active: [String] = []
         return lines.map { line in
             let prefix = active.joined()
