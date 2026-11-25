@@ -24,6 +24,8 @@ public struct MarkdownTheme: Hashable, Sendable {
     public var tableBorder = Style().foregroundColor(.ansi256(240))
     public var tableHeader = Style().bold()
     public var html = Style().faint()
+    /// Wikilinks: `[[Page]]`, `[[Page|Alias]]`.
+    public var wikiLink = Style().bold().foregroundColor(.yellow)
 
     public init() {}
 
@@ -31,8 +33,8 @@ public struct MarkdownTheme: Hashable, Sendable {
 }
 
 /// Draws Markdown as lines of styled ``Text``, in the spirit of Glow: headings, paragraphs,
-/// emphasis, links, lists, task checkboxes, block quotes, code blocks, tables, and rules, wrapped to
-/// a width with Unicode-aware measuring.
+/// emphasis, links, wikilinks, lists, task checkboxes, block quotes, code blocks, tables, and rules,
+/// wrapped to a width with Unicode-aware measuring.
 ///
 ///     let lines = MarkdownRenderer().render(note, width: width)
 ///     Viewport(lines, position: $position)
@@ -40,8 +42,15 @@ public struct MarkdownTheme: Hashable, Sendable {
 /// The lines carry their styles as `Text`, not escape sequences, so they can be measured, cut, and
 /// joined further, and drawn by any view. Each line is at most `width` columns, except code that
 /// can't wrap.
+///
+/// Wikilinks, `[[Page]]`, are drawn as their page name in ``MarkdownTheme/wikiLink``, and
+/// `[[Page|Alias]]` as the alias. They're found within runs of plain text, so code stays literal,
+/// and so does a link that other markup splits, such as `[[a *b*]]`. Markdown resolves escapes
+/// before the renderer sees the text, so `\[\[Page]]` is drawn as a link too.
 public struct MarkdownRenderer: Sendable {
     public var theme: MarkdownTheme
+    /// Whether `[[…]]` is drawn as a wikilink rather than literally.
+    public var parsesWikiLinks = true
     /// The style text inherits, such as italics inside a block quote.
     private var base = Style()
 
@@ -101,16 +110,13 @@ public struct MarkdownRenderer: Sendable {
 
     @MainActor
     private func heading(_ heading: Heading, width: Int) -> [Text] {
-        let text = heading.plainText
-        switch heading.level {
-        case 1:
-            return Text(" " + text + " ").style(theme.heading1).wrapped(toWidth: width)
-        case 2:
-            return Text("## " + text).style(theme.heading2).wrapped(toWidth: width)
-        default:
-            let marks = String(repeating: "#", count: heading.level) + " "
-            return Text(marks + text).style(theme.heading).wrapped(toWidth: width)
+        let (prefix, suffix, style): (String, String, Style) = switch heading.level {
+        case 1: (" ", " ", theme.heading1)
+        case 2: ("## ", "", theme.heading2)
+        default: (String(repeating: "#", count: heading.level) + " ", "", theme.heading)
         }
+        let text = Text(prefix).style(style) + inlines(heading, style: style) + Text(suffix).style(style)
+        return text.wrapped(toWidth: width)
     }
 
     @MainActor
@@ -132,7 +138,7 @@ public struct MarkdownRenderer: Sendable {
                 if done, let first = children.first as? Paragraph, let prefix = marker {
                     children.removeFirst()
                     let indent = prefix.width
-                    let body = Text(first.plainText).style(theme.doneText).wrapped(toWidth: width - indent)
+                    let body = inlines(first, style: base.adding(theme.doneText)).wrapped(toWidth: width - indent)
                     lines += prefixed(body, first: prefix, rest: spaces(indent))
                     marker = nil
                 }
@@ -220,7 +226,7 @@ public struct MarkdownRenderer: Sendable {
     private func inline(_ markup: Markup, style: Style) -> Text {
         switch markup {
         case let text as Markdown.Text:
-            return Text(text.string).style(style)
+            return plainText(text.string, style: style)
         case is Emphasis:
             return inlines(markup, style: style.italic())
         case is Strong:
@@ -249,6 +255,23 @@ public struct MarkdownRenderer: Sendable {
         }
     }
 
+    /// Text from the document, with its wikilinks drawn as links.
+    @MainActor
+    private func plainText(_ string: String, style: Style) -> Text {
+        guard parsesWikiLinks else { return Text(string).style(style) }
+        let links = WikiLinkMatch.all(in: string)
+        guard !links.isEmpty else { return Text(string).style(style) }
+        var text = Text("")
+        var start = string.startIndex
+        for link in links {
+            if start < link.range.lowerBound { text = text + Text(string[start..<link.range.lowerBound]).style(style) }
+            text = text + Text(link.title).style(style.adding(theme.wikiLink))
+            start = link.range.upperBound
+        }
+        if start < string.endIndex { text = text + Text(string[start...]).style(style) }
+        return text
+    }
+
     // MARK: Helpers
 
     @MainActor
@@ -271,6 +294,47 @@ public struct MarkdownRenderer: Sendable {
         case .trailing: return spaces(extra) + text
         case .center: return spaces(extra / 2) + text + spaces(extra - extra / 2)
         }
+    }
+}
+
+/// A wikilink found in text: `[[target]]` or `[[target|alias]]`.
+struct WikiLinkMatch: Equatable {
+    /// From the opening `[[` to the closing `]]`.
+    var range: Range<String.Index>
+    /// The page, with any `#heading`.
+    var target: Substring
+    var alias: Substring?
+
+    /// What's drawn: the alias when there is one, otherwise the target.
+    var title: Substring {
+        if let alias, !alias.isEmpty { alias } else { target }
+    }
+
+    /// The wikilinks in the text, in order: `[[`, then one or more characters other than `[`, `]`,
+    /// or a line break, then `]]`. The first `|` separates the target from an alias; a link with no
+    /// target isn't one.
+    static func all(in string: String) -> [WikiLinkMatch] {
+        var matches: [WikiLinkMatch] = []
+        var index = string.startIndex
+        while let open = string[index...].firstRange(of: "[[") {
+            var end = open.upperBound
+            while end < string.endIndex, string[end] != "[", string[end] != "]", !string[end].isNewline {
+                end = string.index(after: end)
+            }
+            let inner = string[open.upperBound..<end]
+            guard string[end...].hasPrefix("]]"), !inner.isEmpty else {
+                // Not closed here; a later "[[" may still start a link.
+                index = string.index(after: open.lowerBound)
+                continue
+            }
+            let close = string.index(end, offsetBy: 2)
+            let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            if !parts[0].isEmpty {
+                matches.append(WikiLinkMatch(range: open.lowerBound..<close, target: parts[0], alias: parts.count > 1 ? parts[1] : nil))
+            }
+            index = close
+        }
+        return matches
     }
 }
 

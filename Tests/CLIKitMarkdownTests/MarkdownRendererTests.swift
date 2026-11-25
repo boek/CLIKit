@@ -91,3 +91,62 @@ func linesFitTheWidth(width: Int) {
     #expect(line == Text("│ ") + Text("see ").italic() + Text("this").italic().underline().bold(),
             "A bold link in a quote is italic, underlined, and bold")
 }
+
+// MARK: Wikilinks
+
+private let link = MarkdownTheme().wikiLink
+
+@Test(arguments: [
+    ("[[November 25, 2026]]", "November 25, 2026"),
+    ("[[Projects/Bujo]]", "Projects/Bujo"),
+    ("[[Bujo|the journal]]", "the journal"),
+    ("[[Bujo#Plan]]", "Bujo#Plan"),
+    ("[[Bujo#Plan|plan]]", "plan"),
+])
+func drawsWikiLinksWithoutBrackets(source: String, shown: String) {
+    let line = MarkdownRenderer().render("see \(source) now", width: 60)[0]
+    #expect(line == Text("see ") + Text(shown).style(link) + Text(" now"))
+}
+
+@Test(arguments: ["`[[x]]`", "[[]]", "[[|x]]", "[[x", "[[a *b*]]", "[[a\nb]]"])
+func leavesNonLinksLiteral(source: String) {
+    var literal = MarkdownRenderer()
+    literal.parsesWikiLinks = false
+    #expect(MarkdownRenderer().render(source, width: 60) == literal.render(source, width: 60))
+    #expect(plain(source, width: 60).joined(separator: " ").contains("[["))
+}
+
+@Test func codeBlocksKeepWikiLinks() {
+    #expect(plain("```\n[[x]]\n```", width: 40) == ["│ [[x]]"])
+}
+
+@Test func findsSeveralLinksAndKeepsTheBangOfAnEmbed() {
+    #expect(plain("[[a]] and [[b]], ![[c.png]], [[d", width: 60) == ["a and b, !c.png, [[d"])
+    #expect(plain("[[x [[y]]", width: 60) == ["[[x y"])
+}
+
+@Test func wikiLinksInheritTheirSurroundings() {
+    var theme = MarkdownTheme()
+    theme.quoteBar = Style()
+    theme.doneTask = Style()
+    theme.doneText = Style().strikethrough()
+    let renderer = MarkdownRenderer(theme: theme)
+    #expect(renderer.render("> [[Page]]", width: 40)[0] == Text("│ ") + Text("Page").italic().style(link))
+    #expect(renderer.render("- [x] [[Page]]", width: 40)[0] == Text("[x]") + Text(" ") + Text("Page").strikethrough().style(link))
+    #expect(renderer.render("## [[Page]]", width: 40)[0] == Text("## ").style(theme.heading2) + Text("Page").style(theme.heading2.adding(link)))
+}
+
+@Test func longAliasesWrapWithEveryPieceStyled() {
+    let lines = MarkdownRenderer().render("[[Page|one two three four five six]]", width: 10)
+    #expect(lines.map(\.plainText) == ["one two", "three four", "five six"])
+    for line in lines {
+        #expect(line.width <= 10)
+        #expect(line == Text(line.plainText).style(link))
+    }
+}
+
+@Test func wikiLinksCanBeTurnedOff() {
+    var renderer = MarkdownRenderer()
+    renderer.parsesWikiLinks = false
+    #expect(renderer.render("[[Page|alias]]", width: 40) == [Text("[[Page|alias]]")])
+}
