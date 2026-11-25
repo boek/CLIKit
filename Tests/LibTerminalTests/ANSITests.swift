@@ -30,3 +30,18 @@ import LibTerminal
     #expect(ANSI.truncate("a漢b", toWidth: 2) == "a")
     #expect(ANSI.truncate("short", toWidth: 10) == "short")
 }
+
+@Test func stripsEscapeSequences() {
+    #expect(ANSI.strip("plain") == "plain")
+    #expect(ANSI.strip("\u{1B}[1;31mred\u{1B}[0m and \u{1B}[4mline\u{1B}[24m") == "red and line")
+    #expect(ANSI.strip("\u{1B}]8;;https://example.com\u{1B}\\link\u{1B}]8;;\u{1B}\\") == "link", "Hyperlinks keep their text")
+    #expect(ANSI.strip("漢\u{1B}[2m字\u{1B}[0m") == "漢字")
+}
+
+@Test func walksStyledTextBySegment() {
+    let segments = ANSI.segments("a\u{1B}[1m漢\u{1B}[0m")
+    #expect(segments == [.character("a", width: 1), .escape("\u{1B}[1m"), .character("漢", width: 2), .escape("\u{1B}[0m")])
+    var columns = 0
+    for case .character(_, let width) in segments { columns += width }
+    #expect(columns == 3)
+}

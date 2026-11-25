@@ -60,14 +60,23 @@ public enum ANSI {
         return result
     }
 
-    package enum Segment: Equatable {
+    /// A piece of text that may contain escape sequences: a visible character, or the escape
+    /// sequences between characters.
+    public enum Segment: Hashable, Sendable {
         /// One or more consecutive escape sequences, which take no columns.
         case escape(String)
+        /// A visible character and the columns it takes.
         case character(Character, width: Int)
     }
 
-    /// Splits text into visible characters and the escape sequences between them.
-    package static func segments(_ text: some StringProtocol) -> [Segment] {
+    /// Splits text into visible characters and the escape sequences between them, for walking styled
+    /// text column by column:
+    ///
+    ///     for case .character(let character, let width) in ANSI.segments(line) { ... }
+    ///
+    /// Escape sequences are CSI sequences such as colors and cursor movement, OSC, DCS, and APC
+    /// strings such as titles and hyperlinks, and two-character sequences.
+    public static func segments(_ text: some StringProtocol) -> [Segment] {
         var scanner = Scanner()
         var segments: [Segment] = []
         var escape = ""
@@ -84,6 +93,13 @@ public enum ANSI {
         }
         if !escape.isEmpty { segments.append(.escape(escape)) }
         return segments
+    }
+
+    /// The text without its escape sequences: what a terminal shows, without styles.
+    public static func strip(_ text: some StringProtocol) -> String {
+        guard text.utf8.contains(0x1B) else { return String(text) }
+        var scanner = Scanner()
+        return String(text.filter { scanner.isVisible($0) })
     }
 
     /// Tracks whether characters belong to CSI, OSC, DCS, or two-character escape sequences.
