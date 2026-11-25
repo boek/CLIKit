@@ -39,6 +39,12 @@ public protocol App: AsyncParsableCommand {
     /// happen before anything else, such as re-executing the process. Does nothing by default.
     /// App work, including anything that can fail, belongs in tasks instead.
     static func willLaunch()
+
+    /// Runs the app's scene on `terminal`, throwing how it ended: ``Exit``, ``AppError/interrupted``,
+    /// or an error from the terminal. The default runs `body`. Implement it to do work around the
+    /// scene, such as running it more than once; `main()` reports what it throws with
+    /// ``reportEnd(_:on:)``.
+    @MainActor func runScene(on terminal: Terminal) async throws
 }
 
 /// Ends an app with an exit status and an optional message, thrown by ``Scene/run(on:)`` after
@@ -121,10 +127,11 @@ public extension App {
         Self.reportEnd(error, on: terminal)
     }
 
-    /// Prints how a command ended and returns its exit status: an ``Exit``'s own status and message,
-    /// 130 for an interrupt, or ArgumentParser's status and message for anything else, such as a
-    /// parsing error or help.
-    private static func reportEnd(_ error: any Error, on terminal: Terminal) -> Int32 {
+    /// Prints how a command ended and returns its exit status, as `main()` does: an ``Exit``'s own
+    /// status and message, 130 for an interrupt, or ArgumentParser's status and message for anything
+    /// else, such as a parsing error, help, or an error from the terminal. An ``Exit``'s message goes
+    /// to stdout for status 0 and to stderr otherwise.
+    static func reportEnd(_ error: any Error, on terminal: Terminal) -> Int32 {
         let status: Int32
         let message: String
         switch error {

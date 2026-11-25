@@ -153,3 +153,44 @@ private struct Plain: AsyncParsableCommand {
 
     #expect(await launch(Tool.self, ["plain"]).status == 3, "A plain subcommand runs as a command")
 }
+
+/// Runs its scene twice, as an app with work around its scene might, counting the runs.
+private struct Twice: App {
+    nonisolated(unsafe) static var runs = 0
+
+    var body: some Scene {
+        Window { Ending(text: "run", done: false, bad: false, interrupt: false) }
+            .framesPerSecond(0)
+            .handlesSignals(false)
+    }
+
+    func runScene(on terminal: Terminal) async throws {
+        try await body.run(on: terminal)
+        Self.runs += 1
+        try await body.run(on: terminal)
+        Self.runs += 1
+        throw Exit(3, message: "ran twice")
+    }
+}
+
+@Test func appsCanRunTheirSceneTheirOwnWay() async {
+    let result = await launch(Twice.self, [])
+    #expect(Twice.runs == 2)
+    #expect(result.status == 3)
+    #expect(result.stderr == "ran twice\n")
+}
+
+@Test func reportingHowARunEndedMatchesMain() {
+    let fake = TestTerminal()
+    let errors = Locked(Data())
+    let terminal = Terminal(
+        stdin: fake.terminal.stdin,
+        stdout: fake.terminal.stdout,
+        stderr: .init(isTTY: false) { data in errors.withLock { $0.append(data) } }
+    )
+    #expect(Launched.reportEnd(Exit(0, message: "fine"), on: terminal) == 0)
+    #expect(fake.text == "fine\n")
+    #expect(Launched.reportEnd(AppError.interrupted, on: terminal) == 130)
+    #expect(Launched.reportEnd(CocoaError(.fileNoSuchFile), on: terminal) == 1)
+    #expect(String(decoding: errors.current, as: UTF8.self).hasPrefix("Error: "))
+}
