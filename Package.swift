@@ -13,9 +13,12 @@ let package = Package(
     products: [
         // Everything in one module: `import CLIKit`.
         .library(name: "CLIKit", targets: ["CLIKit"]),
+        // Markdown rendered as styled text, separate so CLIKit alone doesn't need swift-markdown.
+        .library(name: "CLIKitMarkdown", targets: ["CLIKitMarkdown"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
+        .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.5.0"),
     ],
     targets: [
         // The umbrella module programs import. It re-exports every library below.
@@ -36,6 +39,11 @@ let package = Package(
         ]),
         // Reusable components that draw as views: text input, lists, viewports, key bindings, help.
         .target(name: "LibComponents", dependencies: ["LibTUI", "LibTerminal"]),
+        // Markdown documents as lines of styled Text.
+        .target(name: "CLIKitMarkdown", dependencies: [
+            "LibTUI",
+            .product(name: "Markdown", package: "swift-markdown"),
+        ]),
         // Driving programs in tests.
         .target(name: "LibCLITesting", dependencies: ["LibCLI", "LibTerminal"]),
 
@@ -49,6 +57,7 @@ let package = Package(
         .testTarget(name: "LibCLITests", dependencies: ["LibCLI", "LibCLITesting", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(name: "LibComponentsTests", dependencies: ["LibComponents", "LibTUI", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(name: "LibCLITestingTests", dependencies: ["LibCLITesting", "LibCLI", "LibTerminal"], swiftSettings: mainActorByDefault),
+        .testTarget(name: "CLIKitMarkdownTests", dependencies: ["CLIKitMarkdown", "LibTUI", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(
             name: "ExamplesTests",
             dependencies: ["Counter", "Picker", "Pager", "CLIKit"],

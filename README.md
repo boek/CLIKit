@@ -15,6 +15,10 @@ with a `Window`, views with `@State`, and behavior from modifiers like `.onKeyPr
 `import CLIKit` brings in everything: the runtime, views, styles, components, the terminal,
 ArgumentParser, and the testing helpers.
 
+To show Markdown, also depend on `.product(name: "CLIKitMarkdown", package: "CLIKit")` and
+`import CLIKitMarkdown`. `MarkdownRenderer` turns a document into lines of styled `Text` for a
+`Viewport`. It's a separate product so apps without it don't build swift-markdown.
+
 Requires macOS 14 (for the parameter packs in LibTUI's view builder) and Swift 6.2.
 
 ## Modules

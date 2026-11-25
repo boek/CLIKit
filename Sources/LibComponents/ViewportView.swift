@@ -11,8 +11,8 @@ public import LibTUI
 ///
 /// Like SwiftUI's `ScrollView`, it takes all the space it's offered, and shows as many lines as
 /// fit. Inline, where no height is offered, give it one with `frame(height:)`. Lines are drawn as
-/// given, as styled ``Text`` or as strings that carry their own escape sequences, and lines wider
-/// than the view are clipped rather than wrapped: wrap them first with ``Text/wrapped(toWidth:)``.
+/// given, as styled `Text` or as strings that carry their own escape sequences, and lines wider
+/// than the view are clipped rather than wrapped: wrap them first with `Text.wrapped(toWidth:)`.
 ///
 /// The viewport uses its keys whether or not it has focus, after the focused view has had a chance
 /// at them. Disable bindings in `keys` to leave keys to other views.
@@ -42,7 +42,7 @@ public struct Viewport: View {
     ///
     /// - Parameters:
     ///   - lines: The lines to show. Wrap text to the viewport's width first with
-    ///     ``Text/wrapped(toWidth:)``.
+    ///     `Text.wrapped(toWidth:)`.
     ///   - position: Where the viewport is scrolled to.
     ///   - keys: The keys it scrolls with.
     ///   - wheelLines: How far one turn of the mouse wheel scrolls.
