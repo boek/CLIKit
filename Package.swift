@@ -11,8 +11,10 @@ let package = Package(
     // macOS 14 for parameter packs in generic types (LibTUI's TupleView).
     platforms: [.macOS(.v14)],
     products: [
-        // Everything in one module: `import CLIKit`.
+        // Everything an app needs in one module: `import CLIKit`.
         .library(name: "CLIKit", targets: ["CLIKit"]),
+        // Driving apps on a fake terminal in tests: `import CLIKitTesting`.
+        .library(name: "CLIKitTesting", targets: ["CLIKitTesting"]),
         // Markdown rendered as styled text, separate so CLIKit alone doesn't need swift-markdown.
         .library(name: "CLIKitMarkdown", targets: ["CLIKitMarkdown"]),
     ],
@@ -21,16 +23,19 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.5.0"),
     ],
     targets: [
-        // The umbrella module programs import. It re-exports every library below.
+        // The umbrella module apps import. It re-exports the libraries below, except the testing
+        // helpers and Markdown, which have products of their own.
         .target(name: "CLIKit", dependencies: [
-            "LibCLI", "LibCLITesting", "LibComponents", "LibTerminal", "LibTUI",
+            "LibCLI", "LibComponents", "LibTerminal", "LibTUI",
         ]),
+        // The umbrella module tests import. It re-exports LibCLITesting.
+        .target(name: "CLIKitTesting", dependencies: ["LibCLITesting"]),
 
         // The terminal: raw input, decoding, colors, images.
         .target(name: "LibTerminal"),
         // SwiftUI-style views, state, layout, and styling text.
         .target(name: "LibTUI", dependencies: ["LibTerminal"]),
-        // The runtime: programs, commands, subscriptions, rendering, command-line parsing.
+        // The runtime: apps, scenes, rendering, environment actions, command-line parsing.
         // Re-exports LibTerminal, LibTUI, and ArgumentParser.
         .target(name: "LibCLI", dependencies: [
             "LibTerminal",
@@ -60,7 +65,7 @@ let package = Package(
         .testTarget(name: "CLIKitMarkdownTests", dependencies: ["CLIKitMarkdown", "LibTUI", "LibTerminal"], swiftSettings: mainActorByDefault),
         .testTarget(
             name: "ExamplesTests",
-            dependencies: ["Counter", "Picker", "Pager", "CLIKit"],
+            dependencies: ["Counter", "Picker", "Pager", "CLIKit", "CLIKitTesting"],
             exclude: ["__Snapshots__"],
             swiftSettings: mainActorByDefault
         ),

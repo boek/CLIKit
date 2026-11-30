@@ -4,9 +4,9 @@
 // - LibTUI: views, state, modifiers, styles, and layout
 // - LibTerminal: keys, mouse events, colors, and the terminal itself
 // - LibComponents: text fields, lists, viewports, and key help
-// - LibCLITesting: driving apps on a fake terminal in tests
+//
+// The testing helpers are a separate product, CLIKitTesting, so they aren't built into apps.
 @_exported public import LibCLI
-@_exported public import LibCLITesting
 @_exported public import LibComponents
 @_exported public import LibTerminal
 @_exported public import LibTUI

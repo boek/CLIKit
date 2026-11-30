@@ -47,7 +47,7 @@ LibCLI is one of a family of libraries:
 | LibCLI | Apps, scenes, the runtime, and the environment actions views use to reach it. |
 | LibTUI | SwiftUI-style views, state, environment, event handlers, key bindings, layout, and text styles. Re-exported by LibCLI. |
 | LibComponents | Reusable views: text fields, lists, viewports, and key help. |
-| LibCLITesting | A fake terminal for driving apps in tests, a screen emulator, and snapshots. |
+| LibCLITesting | A fake terminal for driving apps in tests, a screen emulator, and snapshots. A separate product, `import CLIKitTesting`. |
 | CLIKitMarkdown | Markdown rendered as styled text. A separate product, not part of `import CLIKit`. |
 
 ## Topics

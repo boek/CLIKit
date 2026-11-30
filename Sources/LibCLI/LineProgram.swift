@@ -2,10 +2,10 @@ import Foundation
 public import LibTerminal
 
 /// A program that reads standard input a line at a time and writes output, without an interactive
-/// interface, such as a filter in a shell pipeline. For interactive programs, use ``Program``.
+/// interface, such as a filter in a shell pipeline. For interactive programs, use ``App``.
 ///
-/// Like a ``Program``, it's a pure function from a state and an event to the next state, plus actions
-/// for the runtime to perform:
+/// It's a pure function from a state and an event to the next state, plus actions for the runtime
+/// to perform:
 ///
 ///     let status = try LineProgram.run(0) { count, event in
 ///         switch event {

@@ -4,6 +4,8 @@ Test terminal apps by driving them the way a user would.
 
 ## Overview
 
+Depend on the `CLIKitTesting` product from your test target and `import CLIKitTesting`.
+
 Run an app, a scene, or a single view on a ``TestTerminal`` while a script types keys and waits for
 the screen to change. Everything between the views and the terminal is real: key decoding, focus,
 tasks finishing, terminal queries, and what actually ends up on screen.

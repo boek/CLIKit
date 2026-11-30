@@ -1,6 +1,7 @@
 import Foundation
 @testable import Counter
 import CLIKit
+import CLIKitTesting
 @testable import Pager
 @testable import Picker
 import Testing

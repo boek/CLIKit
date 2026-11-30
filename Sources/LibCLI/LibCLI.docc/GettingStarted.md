@@ -4,16 +4,22 @@ Write, run, and test a small interactive app.
 
 ## Add the libraries
 
-Add the package to your `Package.swift`, then depend on CLIKit from your executable:
+Add the package to your `Package.swift`, then depend on CLIKit from your executable, and on
+CLIKitTesting from its tests:
 
 ```swift
+.package(url: "https://github.com/boek/CLIKit", from: "3.0.0"),
+
 .executableTarget(name: "Counter", dependencies: [.product(name: "CLIKit", package: "CLIKit")]),
-.testTarget(name: "CounterTests", dependencies: ["Counter"]),
+.testTarget(name: "CounterTests", dependencies: [
+    "Counter",
+    .product(name: "CLIKitTesting", package: "CLIKit"),
+]),
 ```
 
-`import CLIKit` is all an app or its tests need. It brings in the runtime along with views,
-state, styles, components, the terminal types such as ``Key`` and ``Terminal``, and the testing
-helpers.
+`import CLIKit` is all an app needs. It brings in the runtime along with views, state, styles,
+components, and the terminal types such as ``Key`` and ``Terminal``. Tests also
+`import CLIKitTesting` for the fake terminal.
 
 ## Describe the app
 
@@ -135,7 +141,7 @@ The app exits with status 0 when it quits, 130 when interrupted with Ctrl-C, the
 
 ## Test it
 
-`TestTerminal` from LibCLITesting runs an app or a single view on a fake terminal while a script
+`TestTerminal` from CLIKitTesting runs an app or a single view on a fake terminal while a script
 types keys and waits for the screen to change:
 
 ```swift
