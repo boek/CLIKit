@@ -1,30 +1,49 @@
 # CLIKit
 
-Swift libraries for writing interactive terminal apps the way you write SwiftUI apps: an `App`
-with a `Window`, views with `@State`, and behavior from modifiers like `.onKeyPress` and `.task`.
+[![CI](https://github.com/boek/CLIKit/actions/workflows/ci.yml/badge.svg)](https://github.com/boek/CLIKit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Write interactive terminal apps the way you write SwiftUI apps: an `App` with a `Window`, views
+with `@State`, and behavior from modifiers like `.onKeyPress` and `.task`. CLIKit draws inline
+below the shell prompt or full screen, and redraws only the lines that change.
+
+<!-- Record with `vhs docs/demo.tape`, then uncomment:
+![Counter and Picker running in a terminal](docs/demo.gif)
+-->
+
+## Installation
+
+Add CLIKit to your `Package.swift`:
 
 ```swift
-.package(path: "../CLIKit"),  // or a git URL once it has its own repository
-
-.executableTarget(name: "MyTool", dependencies: [
-    .product(name: "CLIKit", package: "CLIKit"),
-]),
-.testTarget(name: "MyToolTests", dependencies: ["MyTool"]),
+dependencies: [
+    .package(url: "https://github.com/boek/CLIKit", from: "3.0.0"),
+],
+targets: [
+    .executableTarget(name: "MyTool", dependencies: [
+        .product(name: "CLIKit", package: "CLIKit"),
+    ]),
+    .testTarget(name: "MyToolTests", dependencies: [
+        "MyTool",
+        .product(name: "CLIKitTesting", package: "CLIKit"),
+    ]),
+]
 ```
 
-`import CLIKit` brings in everything: the runtime, views, styles, components, the terminal,
-ArgumentParser, and the testing helpers.
+`import CLIKit` brings in everything an app needs: the runtime, views, styles, components, the
+terminal, and ArgumentParser. Tests also `import CLIKitTesting` to drive apps on a fake terminal.
 
 To show Markdown, also depend on `.product(name: "CLIKitMarkdown", package: "CLIKit")` and
 `import CLIKitMarkdown`. `MarkdownRenderer` turns a document into lines of styled `Text` for a
-`Viewport`, and draws wikilinks (`[[Page]]`, `[[Page|alias]]`) as links. It's a separate product so apps without it don't build swift-markdown.
+`Viewport`, and draws wikilinks (`[[Page]]`, `[[Page|alias]]`) as links. It's a separate product
+so apps without it don't build swift-markdown.
 
-Requires macOS 14 (for the parameter packs in LibTUI's view builder) and Swift 6.2.
+Requires Swift 6.2, and macOS 14 or later (for the parameter packs in LibTUI's view builder). CI also builds and tests on Linux.
 
 ## Modules
 
-CLIKit is built from these modules, which it re-exports. They're internal to the package for now;
-import `CLIKit`.
+CLIKit is built from these modules. They aren't products of their own: import `CLIKit`, which
+re-exports all of them except LibCLITesting, which `CLIKitTesting` re-exports.
 
 | Module | Purpose |
 |---|---|
@@ -75,8 +94,9 @@ swift run Pager README.md               # a pager: full screen, Viewport, readin
 
 ### Documentation
 
-Each library has a DocC catalog with articles, starting with *Getting Started* in LibCLI. In Xcode,
-choose **Product › Build Documentation**, or run:
+Each library has a DocC catalog with articles, starting with *Getting Started* in LibCLI. It's
+published on the [Swift Package Index](https://swiftpackageindex.com/boek/CLIKit/documentation).
+To build it locally, choose **Product › Build Documentation** in Xcode, or run:
 
 ```sh
 xcodebuild docbuild -scheme LibCLI -destination 'platform=macOS'
@@ -90,3 +110,13 @@ swift test
 
 Snapshot tests keep reference screens in `__Snapshots__` folders beside the tests. After an
 intentional change to what a screen shows, re-record them with `SNAPSHOT_RECORD=1 swift test`.
+
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security
+problems privately, as described in [SECURITY.md](SECURITY.md). Changes are listed in
+[CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+CLIKit is available under the MIT license. See [LICENSE](LICENSE).
